@@ -891,13 +891,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 val same = disp.supportedModes.filter {
                     it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight
                 }
-                // A fixed display rate gets the fastest screen mode it divides evenly (60 Hz on a 120 Hz screen:
-                // every frame is shown for exactly two refreshes). Asking for a rate it doesn't divide (144 for a
+                // A fixed display rate gets the screen mode with exactly that rate when there is one, else the fastest
+                // mode it divides evenly. Asking for a rate it doesn't divide (144 for a
                 // 60 Hz display) leaves the phone to hop between modes. On Auto: the screen's fastest.
-                val even = if (hz > 0) same.filter {
-                    val q = it.refreshRate / hz
-                    Math.abs(q - Math.round(q)) < 0.02f
-                }.maxByOrNull { it.refreshRate } else null
+                val even = if (hz > 0) (same.filter { Math.abs(it.refreshRate - hz) < 0.5f }.firstOrNull()
+                    ?: same.filter {
+                        val q = it.refreshRate / hz
+                        Math.abs(q - Math.round(q)) < 0.02f
+                    }.maxByOrNull { it.refreshRate }) else null
                 evenFound = even != null
                 val best = even ?: same.maxByOrNull { it.refreshRate }
                 if (best != null) {
