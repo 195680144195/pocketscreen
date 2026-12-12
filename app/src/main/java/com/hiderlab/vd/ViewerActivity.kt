@@ -825,11 +825,13 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         t.setLayer(sc, 1)
         // Turns the buffer (dw x dh) so its content is upright: 90 degrees counter-clockwise for rotation 1,
         // clockwise for 3, half a turn for 2; then moves it back into the view's area.
-        when (rot) {
-            1 -> { t.setMatrix(sc, 0f, -1f, 1f, 0f); t.setPosition(sc, 0f, dw.toFloat()) }
-            3 -> { t.setMatrix(sc, 0f, 1f, -1f, 0f); t.setPosition(sc, dh.toFloat(), 0f) }
-            else -> { t.setMatrix(sc, -1f, 0f, 0f, -1f); t.setPosition(sc, dw.toFloat(), dh.toFloat()) }
-        }
+        val m = android.graphics.Matrix()
+        m.setValues(when (rot) {
+            1 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, dw.toFloat(), 0f, 0f, 1f)
+            3 -> floatArrayOf(0f, -1f, dh.toFloat(), 1f, 0f, 0f, 0f, 0f, 1f)
+            else -> floatArrayOf(-1f, 0f, dw.toFloat(), 0f, -1f, dh.toFloat(), 0f, 0f, 1f)
+        })
+        t.setMatrix(sc, m, FloatArray(9))
         t.setVisibility(sc, true)
         t.apply()
         t.close()
