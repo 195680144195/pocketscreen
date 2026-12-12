@@ -86,7 +86,10 @@ object Macro {
     /** Called on the macro thread when a pointer goes down (true) or up (false). The number is its place in the sequence. */
     @Volatile var onPress: ((Int, Boolean) -> Unit)? = null
 
-    private val thread = HandlerThread("macro").also { it.start() }
+    // Above normal priority: a heavy app on the hidden display must not starve the timing of the taps and swipes.
+    private val thread = HandlerThread("macro", android.os.Process.THREAD_PRIORITY_DISPLAY).also { it.start() }
+    /** How long a run waits for the display service to come back before it gives up. */
+    private const val LOST_MS = 90_000L
     private val handler = Handler(thread.looper)
     private val runners = ConcurrentHashMap<Int, Runner>()
 
@@ -141,7 +144,14 @@ object Macro {
         }
 
         private fun startCycle() {
-            if (Vd.service == null || pts.isEmpty()) { end(); return }
+            if (pts.isEmpty()) { end(); return }
+            if (Vd.service == null) {
+                // Ride out a short loss of the service (it gets reconnected in the background) instead of stopping.
+                lost("not connected to the hidden display service")
+                if (!failed) later(1000) { startCycle() }
+                return
+            }
+            lostAt = 0L
             idx = 0
             step()
         }
@@ -306,15 +316,27 @@ object Macro {
             handler.post { if (state != STOPPED) end() }
         }
 
+        private var lostAt = 0L
+
+        /** The service can't be reached right now. Waits for it, and only gives up after [LOST_MS]. */
+        private fun lost(why: String) {
+            val now = SystemClock.uptimeMillis()
+            if (lostAt == 0L) { lostAt = now; Debug.write("macro: lost the display service ($why), waiting for it to come back") }
+            else if (now - lostAt > LOST_MS) fail(why)
+        }
+
         private fun send(action: Int, actionIndex: Int) {
             val svc = Vd.service
-            if (svc == null) { fail("not connected to the hidden display service"); return }
+            if (svc == null) { lost("not connected to the hidden display service"); return }
             val n = active.size
             val ids = IntArray(n) { active[it] }
             val xs = FloatArray(n) { pos[active[it]]!![0] }
             val ys = FloatArray(n) { pos[active[it]]!![1] }
-            try { svc.touchPointersAt(id, action, actionIndex, downTime, SystemClock.uptimeMillis(), ids, xs, ys) }
-            catch (t: android.os.RemoteException) { fail("the display service stopped answering: $t") }
+            try {
+                svc.touchPointersAt(id, action, actionIndex, downTime, SystemClock.uptimeMillis(), ids, xs, ys)
+                if (lostAt != 0L) { lostAt = 0L; Debug.write("macro: the display service is back") }
+            }
+            catch (t: android.os.RemoteException) { lost("the display service stopped answering: $t") }
             catch (_: Throwable) {}
         }
 
