@@ -774,7 +774,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val want = if (landscape) (if (lockRot) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
         else (if (lockRot) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT)
         if (want != requestedOrientation) requestedOrientation = want
-        upright = rot != 0 && turnWorks && Build.VERSION.SDK_INT >= 29
+        upright = rot != 0 && turnWorks && Build.VERSION.SDK_INT >= 33
         pw = if (upright && odd) dh else dw
         ph = if (upright && odd) dw else dh
     }
@@ -815,7 +815,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
      * A layer of our own under the view, turned by the display's rotation so the content stands upright and fills
      * the view. The turn is done by the compositor, so nothing is copied.
      */
-    @android.annotation.TargetApi(29)
+    @android.annotation.TargetApi(33)
     private fun turnedSurface(): Surface {
         releasePicture()
         val parent = sv.surfaceControl
@@ -823,15 +823,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val sc = SurfaceControl.Builder().setName("PocketScreen picture").setParent(parent).setBufferSize(dw, dh).build()
         val t = SurfaceControl.Transaction()
         t.setLayer(sc, 1)
-        // Turns the buffer (dw x dh) so its content is upright: 90 degrees counter-clockwise for rotation 1,
-        // clockwise for 3, half a turn for 2; then moves it back into the view's area.
-        val m = android.graphics.Matrix()
-        m.setValues(when (rot) {
-            1 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, dw.toFloat(), 0f, 0f, 1f)
-            3 -> floatArrayOf(0f, -1f, dh.toFloat(), 1f, 0f, 0f, 0f, 0f, 1f)
-            else -> floatArrayOf(-1f, 0f, dw.toFloat(), 0f, -1f, dh.toFloat(), 0f, 0f, 1f)
-        })
-        t.setMatrix(sc, m, FloatArray(9))
+        // The compositor turns the buffer (dw x dh) so its content is upright: 90 degrees counter-clockwise for
+        // rotation 1, clockwise for 3, half a turn for 2 (the values are the window system's transform flags:
+        // 4 = a clockwise quarter turn, 3 = half a turn, 7 = a counter-clockwise quarter turn).
+        t.setBufferTransform(sc, when (rot) { 1 -> 7; 3 -> 4; else -> 3 })
         t.setVisibility(sc, true)
         t.apply()
         t.close()
@@ -839,7 +834,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         return Surface(sc).also { picSurface = it }
     }
 
-    @android.annotation.TargetApi(29)
+    @android.annotation.TargetApi(33)
     private fun releasePicture() {
         picSurface?.release()
         picSurface = null
