@@ -732,8 +732,15 @@ object Vd {
 
     /** Force-stops the apps on one display, then removes it. */
     fun destroyDisplay(ctx: Context, id: Int) {
-        tasks(id).map { it.second }.distinct().forEach { stopApp(ctx, it) }
-        releaseOnly(ctx, id)
+        // Same order as stopAppAndDisplay: apps killed while still on the display freeze the navigation gestures for
+        // about 5 s, so the display goes first (closing the windows cleanly) and the apps are force-stopped after.
+        val pkgs = tasks(id).map { it.second }.filter { it != ctx.packageName }.distinct()
+        ParkActivity.finishAll()
+        try { service?.releaseDisplay(id) } catch (_: Throwable) {}
+        pkgs.forEach { stopApp(ctx, it) }
+        refreshInfo()
+        stopHostIfIdle(ctx)
+        changed()
     }
 
     fun stopAll(ctx: Context) {
