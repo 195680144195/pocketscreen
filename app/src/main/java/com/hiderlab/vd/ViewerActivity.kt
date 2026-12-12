@@ -882,7 +882,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun requestPanelRate(holder: SurfaceHolder) {
         val hz = Vd.display(displayId)?.fps ?: 0 // 0 = Auto
         var fastest = 0f
-        var evenFound = false
         try {
             @Suppress("DEPRECATION")
             val disp = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
@@ -891,15 +890,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 val same = disp.supportedModes.filter {
                     it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight
                 }
-                // A fixed display rate gets the fastest screen mode it divides evenly (60 Hz on a 120 Hz screen:
-                // every frame is shown for exactly two refreshes). Asking for a rate it doesn't divide (144 for a
-                // 60 Hz display) leaves the phone to hop between modes. On Auto: the screen's fastest.
-                val even = if (hz > 0) same.filter {
-                    val q = it.refreshRate / hz
-                    Math.abs(q - Math.round(q)) < 0.02f
-                }.maxByOrNull { it.refreshRate } else null
-                evenFound = even != null
-                val best = even ?: same.maxByOrNull { it.refreshRate }
+                val best = same.maxByOrNull { it.refreshRate }
                 if (best != null) {
                     fastest = best.refreshRate
                     val lp = window.attributes
@@ -909,12 +900,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     Debug.write("viewer: display runs at ${if (hz > 0) "$hz" else "auto"} Hz, asked the screen for ${best.refreshRate} Hz (mode ${best.modeId}); modes: " +
                         same.joinToString { "${it.refreshRate}" })
                 }
-                for (ms in longArrayOf(1500, 5000, 15000, 30000))
-                    ui.postDelayed({ Debug.write("viewer: screen runs at ${disp.refreshRate} Hz (${ms / 1000.0} s after asking)") }, ms)
+                ui.postDelayed({ Debug.write("viewer: screen now runs at ${disp.refreshRate} Hz") }, 1500)
             }
         } catch (t: Throwable) { Debug.write("viewer: screen mode request failed: $t") }
         // A frame-rate vote on the viewer's surface agrees with it: the display's rate, or the screen's fastest on Auto.
-        val vote = if (hz > 0 && !evenFound) hz.toFloat() else fastest
+        val vote = if (hz > 0) hz.toFloat() else fastest
         if (vote <= 0f) return
         try {
             if (Build.VERSION.SDK_INT >= 31) {
