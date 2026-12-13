@@ -180,7 +180,7 @@ class VdService : IVdService.Stub() {
         val now = SystemClock.elapsedRealtime()
         // The process list is looked up now and then (and soon after an app that has none yet); each reading
         // after that only opens the few small files of the processes already known.
-        val missing = want.any { statPids[it.first].isNullOrEmpty() }
+        val missing = want.any { (statPids[it.first]?.size ?: 0) == 0 }
         if (now - statScanAt > 10_000L || (missing && now - statScanAt > 2_000L)) scanPids(want)
         val cpuLine = readFile("/proc/stat")?.lineSequence()?.firstOrNull() ?: ""
         val ticks = cpuLine.trim().split(Regex("\\s+")).drop(1).take(8).mapNotNull { it.toLongOrNull() }.sum()
