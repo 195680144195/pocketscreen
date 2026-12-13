@@ -492,8 +492,8 @@ class MainActivity : Activity() {
         tickHandler.removeCallbacks(statsLoop)
     }
 
-    private fun memText(s: Vd.Stat?) = s?.memMb?.let { "$it MB RAM" } ?: "– MB RAM"
-    private fun cpuText(s: Vd.Stat?) = s?.cpu?.let { "${if (it < 10) String.format("%.1f", it) else it.toInt().toString()}% CPU" } ?: "–% CPU"
+    private fun memText(s: Vd.Stat?) = Vd.memText(s)
+    private fun cpuText(s: Vd.Stat?) = Vd.cpuText(s)
 
     private fun applyStats() {
         for ((pkg, mem, cpu) in statPills) {
@@ -747,8 +747,8 @@ class MainActivity : Activity() {
             if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             if (showStats) {
                 // Both pills are there from the start (with a dash) and are filled in place every second.
-                val mem = addPill(memText(stats[r.pkg]), Ui.MUTED, Ui.SURFACE2)
-                val cpu = addPill(cpuText(stats[r.pkg]), Ui.MUTED, Ui.SURFACE2)
+                val mem = addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+                val cpu = addPill(cpuText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
                 statPills.add(Triple(r.pkg, mem, cpu))
             }
             val cp = LinearLayout.LayoutParams(0, -2, 1f)

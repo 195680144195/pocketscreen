@@ -123,10 +123,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     // Only touch the view when something changed: re-setting the same text still
                     // triggers a layout pass, which shows up as a hitch once a second.
                     val err = Vd.inputError.isNotEmpty()
-                    val key = if (err) "e:" + Vd.inputError else "$status\n$detail"
+                    val statOn = pk != null && AppSettings.showStats(this@ViewerActivity)
+                    val key = if (err) "e:" + Vd.inputError else "$status\n$detail\n$statOn"
                     if (key != lastSub) {
                         lastSub = key
-                        showSub(status, err)
+                        showSub(status, err, statOn)
                     }
                 }
             }.start()
@@ -134,21 +135,60 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
     }
 
-    /** The pills under the title: how long it has run (accent), then the display's shape and size. */
-    private fun showSub(status: String, err: Boolean) {
+    private var statMem: TextView? = null
+    private var statCpu: TextView? = null
+    private var statLast: Vd.Stat? = null
+    @Volatile private var statBusy = false
+
+    // Memory and CPU of the app on this display, read once a second and written into the pills in place.
+    private val statLoop = object : Runnable {
+        override fun run() {
+            val pk = pkgOnDisplay
+            if (pk != null && !statBusy) {
+                statBusy = true
+                Thread {
+                    try {
+                        val s = Vd.appStats(listOf(pk))[pk]
+                        ui.post { statLast = s; applyStat() }
+                    } catch (_: Throwable) {
+                    } finally { statBusy = false }
+                }.start()
+            }
+            ui.postDelayed(this, 1000)
+        }
+    }
+
+    private fun applyStat() {
+        val m = statMem ?: return
+        val c = statCpu ?: return
+        val mt = Vd.memText(statLast)
+        val ct = Vd.cpuText(statLast)
+        if (m.text.toString() != mt) m.text = mt
+        if (c.text.toString() != ct) c.text = ct
+    }
+
+    /** The pills under the title: how long it has run (accent), memory and CPU, then the display's shape and size. */
+    private fun showSub(status: String, err: Boolean, stats: Boolean = false) {
         subRow.removeAllViews()
-        fun add(label: String, fg: Int, bg: Int) {
+        statMem = null
+        statCpu = null
+        fun add(label: String, fg: Int, bg: Int): TextView {
             val t = Ui.pill(this, label, fg, bg, 11f)
             t.isSingleLine = true
             t.ellipsize = TextUtils.TruncateAt.END
             t.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3))
             subRow.addView(t)
+            return t
         }
         if (err) {
             add("Input error: ${Vd.inputError}", Ui.BAD, Ui.SURFACE2)
             return
         }
         if (status.isNotEmpty()) add(status, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+        if (stats) {
+            statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+        }
         add(if (landscape) "Landscape" else "Portrait", Ui.MUTED, Ui.SURFACE2)
         add("${dw}×${dh}", Ui.MUTED, Ui.SURFACE2)
         if (rot != 0) add("Rotated ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
@@ -545,7 +585,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     override fun onResume() {
         super.onResume()
-        if (::subRow.isInitialized) ui.post(poll)
+        if (::subRow.isInitialized) {
+            ui.post(poll)
+            ui.removeCallbacks(statLoop)
+            if (AppSettings.showStats(this)) ui.post(statLoop)
+        }
         // Coming back after a long time away: attach the surface again if it is already valid (the
         // SurfaceView may not be recreated), and reconnect the service if the system dropped it.
         if (::sv.isInitialized) {
@@ -562,6 +606,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     override fun onPause() {
         ui.removeCallbacks(poll)
+        ui.removeCallbacks(statLoop)
         super.onPause()
     }
 

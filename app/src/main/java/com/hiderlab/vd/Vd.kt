@@ -263,6 +263,9 @@ object Vd {
 
     data class Stat(val memMb: Int?, val cpu: Double?)
 
+    fun memText(s: Stat?) = s?.memMb?.let { "$it MB RAM" } ?: "– MB RAM"
+    fun cpuText(s: Stat?) = s?.cpu?.let { "${if (it < 10) String.format("%.1f", it) else it.toInt().toString()}% CPU" } ?: "–% CPU"
+
     private val statPrev = HashMap<String, Long>()
     private var statPrevTotal = 0L
 
