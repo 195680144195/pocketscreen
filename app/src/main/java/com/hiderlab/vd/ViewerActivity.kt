@@ -44,6 +44,7 @@ import android.window.OnBackInvokedDispatcher
 class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private lateinit var sv: InputSurfaceView
+    private var suppressKb = false
     private var backControls = true
     private var lastBack = 0L
     private var barsShown = false
@@ -199,7 +200,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             val wasVisible = kbVisible
             kbVisible = visible
             // Only on the shown -> hidden change, so a keyboard that is still opening isn't cancelled.
-            if (wasVisible && !visible && ::sv.isInitialized) setEditor(false)
+            if (wasVisible && !visible && ::sv.isInitialized && suppressKb) setEditor(false)
             if (::kbIcon.isInitialized) kbIcon.tint = if (visible) Ui.ACCENT else Ui.TEXT
         }, edgeToEdge = { fullscreen }, onInsets = { ins ->
             // For the debug log only: when do the system bars show up?
@@ -266,10 +267,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         sv = InputSurfaceView(this)
         sv.setWillNotDraw(false)
         sv.sink = this
-        // The display is only a text field while the keyboard is open. As a permanent one, every time the window's
-        // focus flips (and it flips on taps passed to the hidden display) Android would rebind the keyboard, which
-        // made fast, high-resolution displays stutter.
-        sv.editorAllowed = false
+        suppressKb = AppSettings.suppressKeyboard(this)
+        if (suppressKb) sv.editorAllowed = false
         box.addView(sv, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))
         buildOverlay()
         root.addView(box, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -349,9 +348,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         try { Vd.service?.keyEvent(displayId, action, code, meta) } catch (_: Throwable) {}
     }
 
-    /** The surface only counts as a text field while the user has the keyboard open. */
+    /** With "suppress keyboard" on, the surface only counts as a text field while the user has the keyboard open. */
     private fun setEditor(on: Boolean) {
-        if (sv.editorAllowed == on) return
+        if (!suppressKb || sv.editorAllowed == on) return
         sv.editorAllowed = on
         getSystemService(InputMethodManager::class.java).restartInput(sv)
     }
@@ -649,7 +648,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             if (AppSettings.fullscreen(this, pkg)) setFullscreen(true)
         }
         backControls = AppSettings.effectiveBackGesture(this, pkg)
-        if (::sv.isInitialized) sv.editorAllowed = kbVisible
+        suppressKb = AppSettings.effectiveSuppressKeyboard(this, pkg)
+        if (::sv.isInitialized) {
+            sv.editorAllowed = !suppressKb || kbVisible
+        }
     }
 
     // ---- full screen: the display fills the window; a floating bubble opens the controls ----

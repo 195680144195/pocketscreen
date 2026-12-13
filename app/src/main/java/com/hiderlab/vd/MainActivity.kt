@@ -1653,6 +1653,8 @@ class MainActivity : Activity() {
                         } catch (_: Throwable) {}
                     }.start()
                 },
+                settingsTri("Suppress keyboard requests", "Keyboard only opens from the keyboard icon.",
+                    AppSettings.appSuppressKeyboard(this, pkg), AppSettings.suppressKeyboard(this)) { AppSettings.setAppSuppressKeyboard(this, pkg, it) },
                 settingsTri("Back gesture controls the app", "Back inside the viewer goes back inside the app.",
                     AppSettings.appBackGesture(this, pkg), AppSettings.backGesture(this)) { AppSettings.setAppBackGesture(this, pkg, it) }
             ), "Take effect the next time you open the viewer.")
@@ -1717,6 +1719,9 @@ class MainActivity : Activity() {
                 },
                 settingsToggle("Hide apps from Recents", "Apps you launch won't appear in Recents while running here. Applies to the next launch.", AppSettings.hideFromRecents(this)) {
                     AppSettings.setHideFromRecents(this, it)
+                },
+                settingsToggle("Suppress keyboard requests", "Keyboard only opens from the keyboard icon in the viewer.", AppSettings.suppressKeyboard(this)) {
+                    AppSettings.setSuppressKeyboard(this, it)
                 },
                 settingsToggle("Lock rotation in viewer", "The viewer stays in the display's orientation and never rotates when you turn the phone. Applies the next time you open the viewer.", AppSettings.lockRotation(this)) {
                     AppSettings.setLockRotation(this, it)
