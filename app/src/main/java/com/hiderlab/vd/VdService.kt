@@ -400,9 +400,10 @@ class VdService : IVdService.Stub() {
             bClass.getMethod("setFlags", intT).invoke(builder, flags)
             bClass.getMethod("setSurface", Surface::class.java).invoke(builder, surface)
             // Refresh rate of the display itself (Android 14+). Android rounds it to a divisor of the
-            // phone's own rate; 0 leaves it at the phone's rate.
-            rateApplied = false
-            if (fps > 0) {
+            // phone's own rate; 0 leaves it at Android's default, which is 60. Asking for exactly 60 is
+            // skipped: it is the default anyway, and explicitly requesting it made games choppy.
+            rateApplied = fps == 60 // 60 is the default, nothing to apply
+            if (fps > 0 && fps != 60) {
                 try {
                     bClass.getMethod("setRequestedRefreshRate", Float::class.javaPrimitiveType)
                         .invoke(builder, fps.toFloat())
