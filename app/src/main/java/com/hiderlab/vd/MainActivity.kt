@@ -206,6 +206,7 @@ class MainActivity : Activity() {
         for (n in watchedPrefs) getSharedPreferences(n, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(prefsListener)
         tickHandler.removeCallbacks(tick)
         tickHandler.postDelayed(tick, 30_000)
+        startStats()
         Updater.autoCheck(applicationContext) { r -> runOnUiThread { if (!isFinishing) showUpdate(r) } }
     }
 
@@ -268,6 +269,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        stopStats()
         tickHandler.removeCallbacks(tick)
         tickHandler.removeCallbacks(refreshSoon)
         for (n in watchedPrefs) getSharedPreferences(n, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefsListener)
@@ -453,6 +455,56 @@ class MainActivity : Activity() {
     private fun hideDisplay(id: Int) { hidingDisplays[id] = System.currentTimeMillis(); rerender() }
     private fun rerender() = renderTasks(lastRows, lastDisp, statsCache, lastCrashes, lastStops)
 
+    // ---- memory and CPU pills: refreshed once a second while this screen is open, written into the pills in place ----
+
+    private val statPills = ArrayList<Triple<String, TextView, TextView>>()
+    private var statsRunning = false
+    @Volatile private var statsBusy = false
+    private val statsExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val statsLoop = object : Runnable {
+        override fun run() {
+            if (!statsRunning) return
+            val pkgs = lastRows.map { it.pkg }.distinct()
+            if (!AppSettings.showStats(applicationContext) || pkgs.isEmpty()) { statsRunning = false; return }
+            if (!statsBusy) {
+                statsBusy = true
+                statsExec.execute {
+                    try {
+                        statsCache = Vd.appStats(pkgs)
+                        runOnUiThread { applyStats() }
+                    } catch (_: Throwable) {
+                    } finally { statsBusy = false }
+                }
+            }
+            tickHandler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun startStats() {
+        if (statsRunning || isFinishing || isDestroyed || !AppSettings.showStats(applicationContext)) return
+        if (lastRows.isEmpty()) return
+        statsRunning = true
+        tickHandler.post(statsLoop)
+    }
+
+    private fun stopStats() {
+        statsRunning = false
+        tickHandler.removeCallbacks(statsLoop)
+    }
+
+    private fun memText(s: Vd.Stat?) = s?.memMb?.let { "$it MB RAM" } ?: "– MB RAM"
+    private fun cpuText(s: Vd.Stat?) = s?.cpu?.let { "${if (it < 10) String.format("%.1f", it) else it.toInt().toString()}% CPU" } ?: "–% CPU"
+
+    private fun applyStats() {
+        for ((pkg, mem, cpu) in statPills) {
+            val s = statsCache[pkg]
+            val m = memText(s)
+            val c = cpuText(s)
+            if (mem.text.toString() != m) mem.text = m
+            if (cpu.text.toString() != c) cpu.text = c
+        }
+    }
+
     private fun refreshTasks() {
         val disp = Vd.displays
         if (Vd.service == null) {
@@ -487,11 +539,7 @@ class MainActivity : Activity() {
                 rerender()
                 if (cleaned) refresh()
             }
-            if (AppSettings.showStats(applicationContext) && rows.isNotEmpty()) {
-                val stats = Vd.appStats(rows.map { it.pkg }.distinct())
-                statsCache = stats
-                runOnUiThread { rerender() }
-            }
+            runOnUiThread { startStats() }
         }
     }
 
@@ -641,6 +689,8 @@ class MainActivity : Activity() {
         val list = allRows.filter { it.pkg !in hidingPkgs && it.display.id !in hidingDisplays }
         val disp = allDisp.filter { it.id !in hidingDisplays }
         tasksBox.removeAllViews()
+        statPills.clear()
+        val showStats = AppSettings.showStats(this)
         runningCount.text = list.map { it.pkg }.distinct().size.toString()
         val empty = disp.filter { d -> allRows.none { it.display.id == d.id } }
         if (list.isEmpty() && empty.isEmpty() && crashes.isEmpty() && stops.isEmpty()) {
@@ -683,19 +733,24 @@ class MainActivity : Activity() {
             val muted = Vd.isMuted(this, r.pkg)
             val pills = LinearLayout(this)
             pills.orientation = LinearLayout.HORIZONTAL
-            fun addPill(label: String, fg: Int, bg: Int) {
+            fun addPill(label: String, fg: Int, bg: Int): TextView {
                 val p = Ui.pill(this, label, fg, bg, 11f)
                 p.isSingleLine = true
                 p.setPadding(dp(8), dp(3), dp(8), dp(3))
                 val lp = LinearLayout.LayoutParams(-2, -2)
                 if (pills.childCount > 0) lp.leftMargin = dp(5)
                 pills.addView(p, lp)
+                return p
             }
             Vd.sessionText(this, r.pkg)?.let { addPill("Running $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             Vd.remainingText(this, r.pkg)?.let { addPill(it, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-            stats[r.pkg]?.memMb?.let { addPill("$it MB RAM", Ui.MUTED, Ui.SURFACE2) }
-            stats[r.pkg]?.cpu?.let { addPill("${if (it < 10) String.format("%.1f", it) else it.toInt().toString()}% CPU", Ui.MUTED, Ui.SURFACE2) }
+            if (showStats) {
+                // Both pills are there from the start (with a dash) and are filled in place every second.
+                val mem = addPill(memText(stats[r.pkg]), Ui.MUTED, Ui.SURFACE2)
+                val cpu = addPill(cpuText(stats[r.pkg]), Ui.MUTED, Ui.SURFACE2)
+                statPills.add(Triple(r.pkg, mem, cpu))
+            }
             val cp = LinearLayout.LayoutParams(0, -2, 1f)
             cp.leftMargin = dp(14)
             row.addView(col, cp)
@@ -1707,6 +1762,9 @@ class MainActivity : Activity() {
             section("Behavior", listOf(
                 settingsToggle("Show memory and CPU", "On each running app. Turn off for faster refreshing.", AppSettings.showStats(this)) {
                     AppSettings.setShowStats(this, it)
+                    // Shown or removed right away, not after the next refresh.
+                    if (it) startStats() else { stopStats(); statsCache = emptyMap() }
+                    rerender()
                 },
                 settingsToggle("Confirm before launching", "Ask first when an app is started from Quick launch or a Relaunch button.", AppSettings.confirmLaunch(this)) {
                     AppSettings.setConfirmLaunch(this, it)

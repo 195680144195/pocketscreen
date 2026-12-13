@@ -263,35 +263,39 @@ object Vd {
 
     data class Stat(val memMb: Int?, val cpu: Double?)
 
+    private val statPrev = HashMap<String, Long>()
+    private var statPrevTotal = 0L
+
     /**
-     * Approximate memory (PSS, from dumpsys meminfo) and recent CPU use (from dumpsys cpuinfo, an
-     * average over the last few minutes) for each package. Missing values are null.
+     * Memory and current CPU use of each package, read by the helper straight from /proc (a few tiny files, no
+     * dumpsys). CPU is the app's share of the whole CPU since the previous call, so the first call has none.
+     * Memory is PSS when the phone allows reading it, otherwise resident memory (a little higher). Missing values are null.
      */
+    @Synchronized
     fun appStats(pkgs: List<String>): Map<String, Stat> {
         if (pkgs.isEmpty()) return emptyMap()
-        val cpuByPkg = HashMap<String, Double>()
-        try {
-            val pat = pkgs.joinToString("|")
-            val out = exec("dumpsys cpuinfo | grep -E '/($pat)'")
-            val re = Regex("(\\d+(?:\\.\\d+)?)%\\s+\\d+/([\\w.]+)(?::[\\w.]+)?:")
-            for (line in out.lines()) {
-                val m = re.find(line) ?: continue
-                val name = m.groupValues[2]
-                if (name in pkgs) cpuByPkg[name] = (cpuByPkg[name] ?: 0.0) + (m.groupValues[1].toDoubleOrNull() ?: 0.0)
-            }
-        } catch (_: Throwable) {}
-        // dumpsys cpuinfo counts one full core as 100%, so 130% means 1.3 cores. Show share of the whole CPU.
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val spec = pkgs.joinToString(",") { p -> procNames[p]?.takeIf { it != p }?.let { "$p|$it" } ?: p }
+        val raw = try { service?.appStats(spec) } catch (_: Throwable) { null } ?: return emptyMap()
+        if (raw.startsWith("ERR")) return emptyMap()
+        val lines = raw.lines()
+        val total = lines.firstOrNull()?.removePrefix("T:")?.trim()?.toLongOrNull() ?: return emptyMap()
+        val dTotal = total - statPrevTotal
         val res = HashMap<String, Stat>()
-        for (pkg in pkgs) {
-            var mem: Int? = null
-            try {
-                val out = exec("dumpsys meminfo $pkg")
-                val m = Regex("TOTAL PSS:\\s+(\\d+)").find(out) ?: Regex("(?m)^\\s*TOTAL\\s+(\\d+)").find(out)
-                mem = m?.groupValues?.get(1)?.toLongOrNull()?.let { (it / 1024).toInt() }
-            } catch (_: Throwable) {}
-            res[pkg] = Stat(mem, cpuByPkg[pkg]?.let { (it / cores).coerceAtMost(100.0) })
+        for (l in lines.drop(1)) {
+            val f = l.split("|")
+            if (f.size < 4) continue
+            val pkg = f[0]
+            val jiff = f[1].toLongOrNull() ?: continue
+            val rss = f[2].toLongOrNull() ?: -1L
+            val pss = f[3].toLongOrNull() ?: -1L
+            val kb = if (pss > 0) pss else rss
+            val prev = statPrev[pkg]
+            val cpu = if (prev != null && statPrevTotal > 0 && dTotal > 0) ((jiff - prev).coerceAtLeast(0L) * 100.0 / dTotal).coerceIn(0.0, 100.0) else null
+            statPrev[pkg] = jiff
+            res[pkg] = Stat(if (kb > 0) (kb / 1024).toInt() else null, cpu)
         }
+        statPrevTotal = total
+        statPrev.keys.retainAll(res.keys)
         return res
     }
 

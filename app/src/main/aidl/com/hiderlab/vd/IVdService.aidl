@@ -26,4 +26,7 @@ interface IVdService {
     // the same, stamped with the times the finger really did it (uptimeMillis), so speed and flings come out right
     // however late the call arrives; a move that is already far too old is skipped, so lag can't pile up
     oneway void touchPointersAt(int id, int action, int actionIndex, long downTime, long eventTime, in int[] pointerIds, in float[] xs, in float[] ys) = 15;
+    // memory and CPU of apps read straight from /proc. spec = "pkg" or "pkg|processName", comma separated.
+    // Answer: "T:<total cpu ticks>" then one line per app: "pkg|cpu ticks|rss kB|pss kB or -1"
+    String appStats(String spec) = 16;
 }

@@ -139,6 +139,88 @@ class VdService : IVdService.Stub() {
 
     override fun exec(cmd: String): String = run(cmd)
 
+    // ---- memory and CPU of apps: read straight from /proc, no dumpsys and no shell ----
+
+    private val statPids = HashMap<String, IntArray>()
+    private var statScanAt = 0L
+    private val pssAt = HashMap<Int, Long>()
+    private val pssKb = HashMap<Int, Long>()
+    private var smapsFails = 0
+    private var smapsDenied = false
+    private val pageKb: Long by lazy { (android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) / 1024L).coerceAtLeast(1L) }
+
+    private fun readFile(path: String): String? = try { java.io.File(path).readText() } catch (_: Throwable) { null }
+
+    /** Finds the processes of the wanted apps (the app's own name, or "name:something" for its extra processes). */
+    private fun scanPids(want: List<Pair<String, String?>>) {
+        statPids.clear()
+        val found = HashMap<String, MutableList<Int>>()
+        val dirs = java.io.File("/proc").list() ?: return
+        for (d in dirs) {
+            val pid = d.toIntOrNull() ?: continue
+            val cmd = readFile("/proc/$d/cmdline") ?: continue
+            val name = cmd.substringBefore('\u0000')
+            if (name.isEmpty() || !name[0].isLetter()) continue
+            for ((pkg, proc) in want) {
+                if (name == pkg || name.startsWith("$pkg:") || (proc != null && (name == proc || name.startsWith("$proc:")))) {
+                    found.getOrPut(pkg) { ArrayList() }.add(pid)
+                }
+            }
+        }
+        for ((k, v) in found) statPids[k] = v.toIntArray()
+        statScanAt = SystemClock.elapsedRealtime()
+        val live = found.values.flatten().toSet()
+        pssAt.keys.retainAll(live)
+        pssKb.keys.retainAll(live)
+    }
+
+    @Synchronized
+    override fun appStats(spec: String): String = try {
+        val want = spec.split(',').filter { it.isNotBlank() }.map { val p = it.split('|'); p[0] to p.getOrNull(1) }
+        val now = SystemClock.elapsedRealtime()
+        // The process list is looked up now and then (and soon after an app that has none yet); each reading
+        // after that only opens the few small files of the processes already known.
+        val missing = want.any { statPids[it.first].isNullOrEmpty() }
+        if (now - statScanAt > 10_000L || (missing && now - statScanAt > 2_000L)) scanPids(want)
+        val cpuLine = readFile("/proc/stat")?.lineSequence()?.firstOrNull() ?: ""
+        val ticks = cpuLine.trim().split(Regex("\\s+")).drop(1).take(8).mapNotNull { it.toLongOrNull() }.sum()
+        val sb = StringBuilder("T:").append(ticks)
+        var lost = false
+        for ((pkg, _) in want) {
+            val pids = statPids[pkg] ?: continue
+            var jiff = 0L
+            var rss = 0L
+            var pss = 0L
+            var any = false
+            for (pid in pids) {
+                val st = readFile("/proc/$pid/stat")
+                if (st == null) { lost = true; continue }
+                val f = st.substring(st.lastIndexOf(')') + 2).split(' ')
+                jiff += (f.getOrNull(11)?.toLongOrNull() ?: 0L) + (f.getOrNull(12)?.toLongOrNull() ?: 0L)
+                rss += (readFile("/proc/$pid/statm")?.split(' ')?.getOrNull(1)?.toLongOrNull() ?: 0L) * pageKb
+                any = true
+                // Real memory use (PSS) is slower to read, so it is refreshed less often than the rest.
+                if (!smapsDenied && now - (pssAt[pid] ?: 0L) > 5_000L) {
+                    try {
+                        val roll = java.io.File("/proc/$pid/smaps_rollup").readText()
+                        val line = roll.lineSequence().firstOrNull { it.startsWith("Pss:") }
+                        pssKb[pid] = line?.substringAfter(':')?.trim()?.removeSuffix("kB")?.trim()?.toLongOrNull() ?: 0L
+                        pssAt[pid] = now
+                        smapsFails = 0
+                    } catch (_: Throwable) {
+                        if (++smapsFails >= 3) smapsDenied = true
+                    }
+                }
+                pss += pssKb[pid] ?: 0L
+            }
+            if (any) sb.append('\n').append(pkg).append('|').append(jiff).append('|').append(rss).append('|').append(if (!smapsDenied && pss > 0) pss else -1L)
+        }
+        if (lost) statScanAt = 0L // a process went away: look the list up again next time
+        sb.toString()
+    } catch (t: Throwable) {
+        "ERR: $t"
+    }
+
     override fun info(): String =
         displays.values.sortedBy { it.id }.joinToString(";") { "${it.id},${it.w},${it.h},${it.dpi},${it.fps}" } + "#" + lastError
 
