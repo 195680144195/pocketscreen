@@ -94,6 +94,8 @@ object AppSettings {
     fun setFreezeWhenOff(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("freeze_off_$pkg", on).apply() }
 
     /** Ask "Launch X?" before Quick launch or a Relaunch button starts an app. Off by default: quick launch is meant to be one tap. */
+    fun confirmStop(c: Context): Boolean = p(c).getBoolean("confirm_stop", true)
+    fun setConfirmStop(c: Context, on: Boolean) { p(c).edit().putBoolean("confirm_stop", on).apply() }
     fun confirmLaunch(c: Context): Boolean = p(c).getBoolean("confirm_launch", false)
     fun setConfirmLaunch(c: Context, on: Boolean) { p(c).edit().putBoolean("confirm_launch", on).apply() }
 

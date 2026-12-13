@@ -185,13 +185,21 @@ class MacroUi(
     /** The piece the finger is dragging right now. place() leaves it alone, or it would jump back to its saved spot. */
     private var dragging: View? = null
 
+    /** Width of the camera cutout on the left and right of the window, which the exit bubble also keeps clear of, so both stop at the same edge. */
+    private fun cutout(): Pair<Int, Int> {
+        if (android.os.Build.VERSION.SDK_INT < 28) return 0 to 0
+        val c = act.window.decorView.rootWindowInsets?.displayCutout ?: return 0 to 0
+        return c.safeInsetLeft to c.safeInsetRight
+    }
+
     private fun place(v: View, key: String, dfx: Float, dfy: Float) {
         if (v === dragging) return
         if (v.visibility != View.VISIBLE || v.width <= 0 || box.width <= 0) return
         val s = spot(key, dfx, dfy)
-        val fw = (box.width - v.width - 2 * gap).coerceAtLeast(0)
+        val (cl, cr) = cutout()
+        val fw = (box.width - v.width - 2 * gap - cl - cr).coerceAtLeast(0)
         val fh = (box.height - v.height - 2 * gap).coerceAtLeast(0)
-        v.x = gap + s[0].coerceIn(0f, 1f) * fw
+        v.x = gap + cl + s[0].coerceIn(0f, 1f) * fw
         v.y = gap + s[1].coerceIn(0f, 1f) * fh
     }
 
@@ -208,9 +216,11 @@ class MacroUi(
                 MotionEvent.ACTION_MOVE -> {
                     if (!moved && Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > slop) { moved = true; if (!locked) dragging = target }
                     if (moved && !locked) {
-                        val maxX = maxOf(gap, box.width - target.width - gap).toFloat()
+                        val (cl, cr) = cutout()
+                        val minX = (gap + cl).toFloat()
+                        val maxX = maxOf(minX, (box.width - target.width - gap - cr).toFloat())
                         val maxY = maxOf(gap, box.height - target.height - gap).toFloat()
-                        target.x = (e.rawX + dx).coerceIn(gap.toFloat(), maxX)
+                        target.x = (e.rawX + dx).coerceIn(minX, maxX)
                         target.y = (e.rawY + dy).coerceIn(gap.toFloat(), maxY)
                         hole(target)
                     }
@@ -219,9 +229,10 @@ class MacroUi(
                     if (moved && locked) {
                         // Locked in place: a drag does nothing.
                     } else if (moved) {
-                        val fw = (box.width - target.width - 2 * gap).coerceAtLeast(1)
+                        val (cl, cr) = cutout()
+                        val fw = (box.width - target.width - 2 * gap - cl - cr).coerceAtLeast(1)
                         val fh = (box.height - target.height - 2 * gap).coerceAtLeast(1)
-                        prefs.edit().putString(if (box.width > box.height) key + "_land" else key, "${(target.x - gap) / fw},${(target.y - gap) / fh}").apply()
+                        prefs.edit().putString(if (box.width > box.height) key + "_land" else key, "${(target.x - gap - cl) / fw},${(target.y - gap) / fh}").apply()
                     } else onTap?.invoke()
                     dragging = null
                 }

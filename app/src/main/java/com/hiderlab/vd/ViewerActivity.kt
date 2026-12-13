@@ -711,7 +711,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val m = Ui.dp(this, 12)
         val (cl, cr) = cutoutSides()
         bubble.x = if (bubbleRight) (box.width - size - m - cr).toFloat() else (m + cl).toFloat()
-        bubble.y = (bubbleFy * (box.height - size)).coerceIn(0f, (box.height - size).toFloat().coerceAtLeast(0f))
+        // Same top and bottom margin as the macro bubble, so the two line up when side by side.
+        bubble.y = m + bubbleFy.coerceIn(0f, 1f) * (box.height - size - 2 * m).coerceAtLeast(0)
     }
 
     private fun buildOverlay() {
@@ -732,8 +733,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     if (!moved && Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > slop) { moved = true; if (!uiLocked) bubbleDragging = true }
                     if (moved && !uiLocked) {
                         val (cl, cr) = cutoutSides()
-                        v.x = (e.rawX + dx).coerceIn(cl.toFloat(), (box.width - v.width - cr).toFloat())
-                        v.y = (e.rawY + dy).coerceIn(0f, (box.height - v.height).toFloat())
+                        val m = Ui.dp(this, 12)
+                        val minX = (m + cl).toFloat()
+                        v.x = (e.rawX + dx).coerceIn(minX, maxOf(minX, (box.width - v.width - m - cr).toFloat()))
+                        v.y = (e.rawY + dy).coerceIn(m.toFloat(), maxOf(m, box.height - v.height - m).toFloat())
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> { bubbleDragging = false; placeBubble(); wakeBubble() }
@@ -742,7 +745,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     if (!moved) setFullscreen(false) else {
                         if (!uiLocked) {
                             bubbleRight = v.x + v.width / 2f > box.width / 2f
-                            bubbleFy = (v.y / (box.height - v.height).coerceAtLeast(1)).coerceIn(0f, 1f)
+                            val m = Ui.dp(this, 12)
+                            bubbleFy = ((v.y - m) / (box.height - v.height - 2 * m).coerceAtLeast(1)).coerceIn(0f, 1f)
                             AppSettings.setBubble(this, bubbleRight, bubbleFy, box.width > box.height)
                             placeBubble()
                         }

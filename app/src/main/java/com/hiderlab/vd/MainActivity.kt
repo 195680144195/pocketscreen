@@ -706,7 +706,7 @@ class MainActivity : Activity() {
             more.setOnClickListener {
                 Ui.menu(this, more, listOf(
                     Ui.MenuItem("App Settings") { showAppSettings(r.pkg, r.display.landscape) },
-                    Ui.MenuItem("Stop App", danger = true) { confirmStopApp(r.pkg) }
+                    Ui.MenuItem("Stop App", danger = true) { if (AppSettings.confirmStop(this@MainActivity)) confirmStopApp(r.pkg) else stopAppNow(r.pkg) }
                 ) + (if (shared) listOf(Ui.MenuItem("Move to its own display") { moveToOwnDisplay(r) }) else emptyList()))
             }
             val muteBtn = IconView(this, if (muted) IconView.MUTED else IconView.VOLUME, 40)
@@ -1709,6 +1709,9 @@ class MainActivity : Activity() {
                 settingsToggle("Confirm before launching", "Ask first when an app is started from Quick launch or a Relaunch button.", AppSettings.confirmLaunch(this)) {
                     AppSettings.setConfirmLaunch(this, it)
                 },
+                settingsToggle("Confirm before stopping an app", "Ask first when you choose Stop App from an app's menu.", AppSettings.confirmStop(this)) {
+                    AppSettings.setConfirmStop(this, it)
+                },
                 settingsToggle("Back gesture controls the app", "On: back in the viewer goes back inside the app. Off: back does nothing.", AppSettings.backGesture(this)) {
                     AppSettings.setBackGesture(this, it)
                 },
@@ -1790,17 +1793,21 @@ class MainActivity : Activity() {
     }
 
     /** Asks before closing one app. Destroy display and Stop all have their own prompts. */
+    private fun stopAppNow(pkg: String) {
+        hidePkg(pkg)
+        bg {
+            log(Vd.stopAppAndDisplay(applicationContext, pkg))
+            runOnUiThread { refresh() }
+        }
+    }
+
     private fun confirmStopApp(pkg: String) {
         Ui.sheet(this) { body, dlg ->
             body.addView(Ui.text(this, "Stop ${Apps.label(this, pkg)}?", 22f, Ui.TEXT, bold = true))
             Ui.add(body, Ui.text(this, "This closes the app. Anything unsaved in it is lost.", 14f, Ui.MUTED), top = 4)
             Ui.add(body, Ui.button(this, "Stop", Ui.Kind.DANGER) {
                 dlg.dismiss()
-                hidePkg(pkg)
-                bg {
-                    log(Vd.stopAppAndDisplay(applicationContext, pkg))
-                    runOnUiThread { refresh() }
-                }
+                stopAppNow(pkg)
             }, top = 16)
             Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
