@@ -10,10 +10,6 @@ object AppSettings {
     fun suppressKeyboard(c: Context): Boolean = p(c).getBoolean("suppress_kb", false)
     fun setSuppressKeyboard(c: Context, on: Boolean) { p(c).edit().putBoolean("suppress_kb", on).apply() }
 
-    /** Briefly opens and closes the keyboard a moment after the viewer opens. Off by default. */
-    fun keyboardWarmup(c: Context): Boolean = p(c).getBoolean("kb_warmup", false)
-    fun setKeyboardWarmup(c: Context, on: Boolean) { p(c).edit().putBoolean("kb_warmup", on).apply() }
-
     /** When on (default), the back gesture in the viewer is sent to the app. Off: it is swallowed. */
     fun backGesture(c: Context): Boolean = p(c).getBoolean("back_gesture", true)
     fun setBackGesture(c: Context, on: Boolean) { p(c).edit().putBoolean("back_gesture", on).apply() }

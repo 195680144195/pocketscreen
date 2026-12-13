@@ -513,17 +513,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 startedHidden = true
                 hideKeyboard()
                 ui.postDelayed({ if (!kbToggledByUser) hideKeyboard() }, 250)
-                if (AppSettings.keyboardWarmup(this)) ui.postDelayed({
-                    if (isFinishing || isDestroyed || kbToggledByUser || keyboardShowing()) return@postDelayed
-                    Debug.write("viewer: warm-up, opening the keyboard")
-                    toggleKeyboard()
-                    ui.postDelayed({
-                        if (!isFinishing && !isDestroyed && keyboardShowing()) {
-                            Debug.write("viewer: warm-up, closing the keyboard")
-                            toggleKeyboard()
-                        }
-                    }, 1800)
-                }, 2500)
             }
         }
     }
