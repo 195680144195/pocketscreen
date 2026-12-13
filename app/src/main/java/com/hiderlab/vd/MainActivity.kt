@@ -1723,6 +1723,9 @@ class MainActivity : Activity() {
                 settingsToggle("Suppress keyboard requests", "Keyboard only opens from the keyboard icon in the viewer.", AppSettings.suppressKeyboard(this)) {
                     AppSettings.setSuppressKeyboard(this, it)
                 },
+                settingsToggle("Keyboard warm-up", "Briefly opens and closes the keyboard a couple of seconds after the viewer opens. Can fix a fast display that feels laggy until the keyboard has been opened once.", AppSettings.keyboardWarmup(this)) {
+                    AppSettings.setKeyboardWarmup(this, it)
+                },
                 settingsToggle("Lock rotation in viewer", "The viewer stays in the display's orientation and never rotates when you turn the phone. Applies the next time you open the viewer.", AppSettings.lockRotation(this)) {
                     AppSettings.setLockRotation(this, it)
                 }
