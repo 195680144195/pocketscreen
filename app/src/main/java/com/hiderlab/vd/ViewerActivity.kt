@@ -71,7 +71,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var lastTouchHint = 0L
     private lateinit var barView: View
     private lateinit var rootView: View
-    private lateinit var ruleView: View
     private lateinit var bubble: IconView
     private var macroUi: MacroUi? = null
     private var fullscreen = false
@@ -299,13 +298,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         addBtn(moreIcon)
         root.addView(bar, LinearLayout.LayoutParams(-1, Ui.dp(this, 56)))
         barRef = bar
-        // hairline between the bar and the display
-        val rule = View(this)
-        rule.setBackgroundColor(Ui.hair())
-        root.addView(rule, LinearLayout.LayoutParams(-1, 1))
         barView = bar
         rootView = root
-        ruleView = rule
 
         // ---- the display itself ----
         box = FrameLayout(this)
@@ -712,7 +706,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         rootView.setBackgroundColor(if (on) Color.BLACK else Ui.BG)
         val v = if (on) View.GONE else View.VISIBLE
         barView.visibility = v
-        ruleView.visibility = v
         bubble.visibility = if (on) View.VISIBLE else View.GONE
         rootView.requestApplyInsets()
         if (!on) { ui.removeCallbacks(fadeRun); bubble.animate().cancel() }
