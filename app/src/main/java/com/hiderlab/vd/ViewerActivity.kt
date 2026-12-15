@@ -59,6 +59,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var uiLocked = false
     private var lastSub = ""
     private lateinit var box: FrameLayout
+    private var barRef: LinearLayout? = null
+    private var insL = 0 // space at the left and right the picture keeps clear of (camera cutout, system bars)
+    private var insR = 0
     private lateinit var titleView: TextView
     private lateinit var subRow: FitRow
     private lateinit var kbIcon: IconView
@@ -242,7 +245,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             // Only on the shown -> hidden change, so a keyboard that is still opening isn't cancelled.
             if (wasVisible && !visible && ::sv.isInitialized && suppressKb) setEditor(false)
             if (::kbIcon.isInitialized) kbIcon.tint = if (visible) Ui.ACCENT else Ui.TEXT
-        }, edgeToEdge = { fullscreen }, onInsets = { ins ->
+        }, edgeToEdge = { fullscreen }, sides = false, onInsets = { ins ->
+            sidesFor(ins)
             // For the debug log only: when do the system bars show up?
             if (Build.VERSION.SDK_INT >= 30) {
                 val shown = ins.isVisible(WindowInsets.Type.statusBars()) || ins.isVisible(WindowInsets.Type.navigationBars())
@@ -294,6 +298,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         moreIcon = boxed(IconView.MORE, "More") { showBarMenu() }
         addBtn(moreIcon)
         root.addView(bar, LinearLayout.LayoutParams(-1, Ui.dp(this, 56)))
+        barRef = bar
         // hairline between the bar and the display
         val rule = View(this)
         rule.setBackgroundColor(Ui.hair())
@@ -309,7 +314,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         sv.sink = this
         suppressKb = AppSettings.suppressKeyboard(this)
         if (suppressKb) sv.editorAllowed = false
-        box.addView(sv, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))
+        box.addView(sv, FrameLayout.LayoutParams(1, 1, Gravity.LEFT or Gravity.CENTER_VERTICAL)) // placed by fit()
         buildOverlay()
         root.addView(box, LinearLayout.LayoutParams(-1, 0, 1f))
         // The exclusion goes on the full-width box, so it covers the real screen edges even when the
@@ -901,18 +906,69 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun fit() {
-        val cw = box.width
+        val cw = box.width - insL - insR
         val ch = box.height
         if (cw <= 0 || ch <= 0) return
         val sc = minOf(cw.toFloat() / pw, ch.toFloat() / ph)
         val nw = (pw * sc).toInt()
         val nh = (ph * sc).toInt()
-        val lp = sv.layoutParams
-        if (lp.width != nw || lp.height != nh) {
+        // Centered on the screen, unless that would put it under the camera cutout: then it moves just clear of it.
+        val x = ((box.width - nw) / 2).coerceIn(insL, maxOf(insL, box.width - insR - nw))
+        val lp = sv.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != nw || lp.height != nh || lp.leftMargin != x) {
             lp.width = nw
             lp.height = nh
+            lp.leftMargin = x
             sv.layoutParams = lp
         }
+    }
+
+    /**
+     * The left and right edges. The whole window is no longer padded by the camera cutout (a cutout on one side used to
+     * push the bar and the picture away from that edge). The picture keeps clear of it and is centered on the screen
+     * when there is room. The bar only keeps clear where the cutout really is in the way: a camera in the middle of the
+     * left edge, in landscape, doesn't touch a bar along the top.
+     */
+    private fun sidesFor(ins: WindowInsets) {
+        if (fullscreen) { applySides(0, 0, 0, 0); return }
+        var l: Int
+        var r: Int
+        var top: Int
+        var barL = 0
+        var barR = 0
+        var cutL = 0
+        var cutR = 0
+        if (Build.VERSION.SDK_INT >= 30) {
+            val all = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val sys = ins.getInsets(WindowInsets.Type.systemBars())
+            val cut = ins.getInsets(WindowInsets.Type.displayCutout())
+            l = all.left; r = all.right; top = all.top
+            barL = sys.left; barR = sys.right
+            cutL = cut.left; cutR = cut.right
+        } else {
+            l = ins.systemWindowInsetLeft; r = ins.systemWindowInsetRight; top = ins.systemWindowInsetTop
+            barL = l; barR = r
+        }
+        if ((cutL > 0 || cutR > 0) && Build.VERSION.SDK_INT >= 28) {
+            val w = window.decorView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val band = Rect(0, top, w, top + Ui.dp(this, 56)) // where the bar is
+            for (rc in ins.displayCutout?.boundingRects.orEmpty()) {
+                if (!Rect.intersects(rc, band)) continue
+                if (rc.centerX() < w / 2) barL = maxOf(barL, cutL) else barR = maxOf(barR, cutR)
+            }
+        }
+        applySides(l, r, barL, barR)
+    }
+
+    private fun applySides(l: Int, r: Int, barL: Int, barR: Int) {
+        insL = l
+        insR = r
+        barRef?.let {
+            val pl = Ui.dp(this, 8) + barL
+            val pr = Ui.dp(this, 8) + barR
+            if (it.paddingLeft != pl || it.paddingRight != pr) it.setPadding(pl, 0, pr, 0)
+        }
+        if (::box.isInitialized && ::sv.isInitialized) fit()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {

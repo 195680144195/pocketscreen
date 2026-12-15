@@ -378,9 +378,12 @@ object Ui {
         return v
     }
 
-    /** Pads [v] by the system bars / cutout (and optionally the keyboard) so content is never covered. */
+    /**
+     * Pads [v] by the system bars / cutout (and optionally the keyboard) so content is never covered.
+     * With [sides] off the left and right are left unpadded, for a screen that handles them itself ([onInsets] gets the insets).
+     */
     fun applyInsets(v: View, ime: Boolean = false, onIme: ((visible: Boolean, height: Int) -> Unit)? = null,
-                    onInsets: ((WindowInsets) -> Unit)? = null, edgeToEdge: () -> Boolean = { false }) {
+                    onInsets: ((WindowInsets) -> Unit)? = null, edgeToEdge: () -> Boolean = { false }, sides: Boolean = true) {
         v.setOnApplyWindowInsetsListener { view, ins ->
             if (edgeToEdge() && Build.VERSION.SDK_INT >= 30) {
                 // Only the keyboard takes space; bars and cutouts are drawn under.
@@ -390,12 +393,12 @@ object Ui {
                 var types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                 if (ime) types = types or WindowInsets.Type.ime()
                 val i = ins.getInsets(types)
-                view.setPadding(i.left, i.top, i.right, i.bottom)
+                view.setPadding(if (sides) i.left else 0, i.top, if (sides) i.right else 0, i.bottom)
                 onIme?.invoke(ins.isVisible(WindowInsets.Type.ime()), ins.getInsets(WindowInsets.Type.ime()).bottom)
             } else {
                 view.setPadding(
-                    ins.systemWindowInsetLeft, ins.systemWindowInsetTop,
-                    ins.systemWindowInsetRight, ins.systemWindowInsetBottom
+                    if (sides) ins.systemWindowInsetLeft else 0, ins.systemWindowInsetTop,
+                    if (sides) ins.systemWindowInsetRight else 0, ins.systemWindowInsetBottom
                 )
             }
             onInsets?.invoke(ins)
