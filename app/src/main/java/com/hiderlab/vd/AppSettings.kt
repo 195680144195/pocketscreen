@@ -6,6 +6,15 @@ import android.content.Context
 object AppSettings {
     private fun p(c: Context) = c.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    private val perApp = listOf("audio_focus", "auto_at", "auto_bat", "auto_min", "auto_temp", "back", "freeze_off", "fs", "hz", "kb", "macro", "touch")
+
+    /** Drops the settings saved for one app, for when it has been uninstalled. */
+    fun forgetApp(c: Context, pkg: String) {
+        val e = p(c).edit()
+        for (k in perApp) e.remove("${k}_$pkg")
+        e.apply()
+    }
+
     /** When on, the keyboard only appears from the keyboard icon in the viewer. Off by default. */
     fun suppressKeyboard(c: Context): Boolean = p(c).getBoolean("suppress_kb", false)
     fun setSuppressKeyboard(c: Context, on: Boolean) { p(c).edit().putBoolean("suppress_kb", on).apply() }

@@ -328,6 +328,65 @@ object Vd {
 
     fun removePreset(ctx: Context, pkg: String) { writePresets(ctx, presets(ctx).filter { it.first != pkg }) }
 
+    // ---- uninstalled apps ----
+
+    /**
+     * Whether [pkg] is installed. The shell is asked too, because our own view of the apps is limited. When that can't
+     * be told (not connected, an odd answer) it counts as installed, so nothing is removed by mistake.
+     */
+    fun installed(ctx: Context, pkg: String): Boolean {
+        try {
+            ctx.packageManager.getApplicationInfo(pkg, 0)
+            return true
+        } catch (_: PackageManager.NameNotFoundException) {
+        } catch (_: Throwable) { return true }
+        if (service == null) return true
+        return exec("pm path $pkg").trim().isNotEmpty() // an app that isn't installed prints nothing
+    }
+
+    private val missingSince = HashMap<String, Long>()
+
+    /** How long [pkg] has been seen uninstalled, in ms (0 the first time it is seen), or -1 while it is installed. */
+    @Synchronized fun missingFor(ctx: Context, pkg: String): Long {
+        if (installed(ctx, pkg)) { missingSince.remove(pkg); return -1L }
+        val now = System.currentTimeMillis()
+        return now - missingSince.getOrPut(pkg) { now }
+    }
+
+    /** Removes everything saved for an app that is gone: its Quick launch entry, how it ended, its timers and its own settings. Saved macros stay. */
+    fun forgetApp(ctx: Context, pkg: String) {
+        removePreset(ctx, pkg)
+        clearCrash(ctx, pkg)
+        clearAutoStop(ctx, pkg)
+        clearSession(ctx, pkg)
+        orientPrefs(ctx).edit().remove(pkg).apply()
+        setAppCfg(ctx, pkg, null)
+        if (pkg in mutedApps(ctx)) setMutedPref(ctx, pkg, false)
+        AppSettings.forgetApp(ctx, pkg)
+        log("Removed what was saved for the uninstalled app $pkg")
+    }
+
+    /**
+     * Forgets every saved app that is no longer installed. Asks twice, a few seconds apart, so an app that is only
+     * being updated (it is briefly missing then) is left alone. Slow: not for the main thread. True if anything was removed.
+     */
+    fun forgetMissing(ctx: Context): Boolean {
+        fun saved(): Set<String> {
+            val s = LinkedHashSet<String>()
+            presets(ctx).forEach { s.add(it.first) }
+            crashes(ctx).forEach { s.add(it.pkg) }
+            autoStops(ctx).forEach { s.add(it.pkg) }
+            sessionPrefs(ctx).all.keys.forEach { s.add(it) }
+            return s
+        }
+        var gone = saved().filter { !installed(ctx, it) }
+        if (gone.isEmpty()) return false
+        try { Thread.sleep(5_000L) } catch (_: InterruptedException) {}
+        gone = gone.filter { !installed(ctx, it) }
+        for (p in gone) forgetApp(ctx, p)
+        return gone.isNotEmpty()
+    }
+
     // ---- session time ----
 
     private fun sessionPrefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("sessions", Context.MODE_PRIVATE)
@@ -669,6 +728,10 @@ object Vd {
         for ((pkg, v) in sessionPrefs(ctx).all) {
             val started = v as? Long ?: continue
             if (pkg in onDisplays || pkg in busy || now - started < 10_000L) continue
+            // An uninstalled app is gone for a reason we know, so it is not an unexpected exit. What was saved for it goes
+            // after a minute, in case it is only being updated.
+            val missing = missingFor(ctx, pkg)
+            if (missing >= 0) { if (missing >= 60_000L) forgetApp(ctx, pkg); continue }
             if (pkg in onMain) { // the user moved it to the main screen: a hand-off, not a crash
                 clearSession(ctx, pkg)
                 restoreAudio(ctx, pkg)

@@ -58,7 +58,15 @@ class MainActivity : Activity() {
         runOnUiThread { refresh() }
     }
     private val pkgReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { Apps.load(applicationContext, force = true) }
+        override fun onReceive(c: Context, i: Intent) {
+            Apps.load(applicationContext, force = true)
+            // An app that is gone for good (not just being updated) takes what was saved for it along, Quick launch entry included.
+            if (i.action == Intent.ACTION_PACKAGE_REMOVED && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                val gone = i.data?.schemeSpecificPart ?: return
+                Vd.forgetApp(applicationContext, gone)
+                refresh()
+            }
+        }
     }
     private val binderListener = Shizuku.OnBinderReceivedListener { runOnUiThread { refresh() } }
     private val deadListener = Shizuku.OnBinderDeadListener { runOnUiThread { refresh() } }
@@ -518,11 +526,13 @@ class MainActivity : Activity() {
             for (c in Vd.checkCrashes(applicationContext, rows.map { it.pkg }.toSet(), launching.toSet())) {
                 HostService.notifyCrash(applicationContext, c)
             }
+            // Saved apps that have been uninstalled (while this screen was closed, say) are forgotten, Quick launch entry included.
+            val forgot = Vd.forgetMissing(applicationContext)
             val crashes = Vd.crashes(applicationContext)
             val stops = Vd.autoStops(applicationContext)
             // Auto-clean displays that have had nothing on them for a while.
             val now = System.currentTimeMillis()
-            var cleaned = false
+            var cleaned = forgot
             for (d in disp) {
                 if (rows.any { it.display.id == d.id }) { emptySince.remove(d.id); continue }
                 val since = emptySince.getOrPut(d.id) { now }
