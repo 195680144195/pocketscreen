@@ -909,17 +909,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val sc = SurfaceControl.Builder().setName("PocketScreen picture").setParent(parent).setBufferSize(dw, dh).build()
         val t = SurfaceControl.Transaction()
         t.setLayer(sc, 1)
-        // The layer is turned by a matrix so the content stands upright: a counter-clockwise quarter turn for
-        // rotation 1, clockwise for 3, half a turn for 2, then moved back into the view's (pw x ph) area.
-        // (A buffer transform doesn't work here: the layer's buffer queue resets it with every new frame.)
-        when (rot) {
-            1 -> { t.setMatrix(sc, 0f, -1f, 1f, 0f); t.setPosition(sc, 0f, dw.toFloat()) }
-            3 -> { t.setMatrix(sc, 0f, 1f, -1f, 0f); t.setPosition(sc, dh.toFloat(), 0f) }
-            else -> { t.setMatrix(sc, -1f, 0f, 0f, -1f); t.setPosition(sc, dw.toFloat(), dh.toFloat()) }
-        }
         t.setVisibility(sc, true)
         t.apply()
         t.close()
+        // The turn itself is done by the background service (a buffer transform set here would be reset with every
+        // new frame, and the matrix call isn't open to apps): a quarter turn counter-clockwise for rotation 1,
+        // clockwise for 3, half a turn for 2, moved back into the view's area.
+        val r = try { Vd.service?.turnLayer(sc, dw, dh, rot) } catch (e: Throwable) { "ERR: $e" }
+        if (r != "OK") { sc.release(); throw IllegalStateException(r ?: "no service") }
         picSc = sc
         return Surface(sc).also { picSurface = it }
     }

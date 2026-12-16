@@ -15,6 +15,7 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceControl
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -232,6 +233,31 @@ class VdService : IVdService.Stub() {
 
     override fun clearSurface(id: Int): String = try {
         swapSurface(id, null); "OK"
+    } catch (t: Throwable) {
+        "ERR: " + Log.getStackTraceString(unwrap(t)).take(700)
+    }
+
+    /**
+     * Turns a layer of the viewer so the picture stands upright. Done here because the call isn't open to apps,
+     * and with a matrix because a buffer transform is reset by the layer's buffer queue with every frame.
+     */
+    override fun turnLayer(sc: SurfaceControl, dw: Int, dh: Int, rot: Int): String = try {
+        val tc = Class.forName("android.view.SurfaceControl\$Transaction")
+        val f = Float::class.javaPrimitiveType
+        val t = tc.getDeclaredConstructor().newInstance()
+        val m: FloatArray
+        val x: Float
+        val y: Float
+        when (rot) {
+            1 -> { m = floatArrayOf(0f, -1f, 1f, 0f); x = 0f; y = dw.toFloat() }
+            3 -> { m = floatArrayOf(0f, 1f, -1f, 0f); x = dh.toFloat(); y = 0f }
+            else -> { m = floatArrayOf(-1f, 0f, 0f, -1f); x = dw.toFloat(); y = dh.toFloat() }
+        }
+        tc.getMethod("setMatrix", SurfaceControl::class.java, f, f, f, f).invoke(t, sc, m[0], m[1], m[2], m[3])
+        tc.getMethod("setPosition", SurfaceControl::class.java, f, f).invoke(t, sc, x, y)
+        tc.getMethod("apply").invoke(t)
+        tc.getMethod("close").invoke(t)
+        "OK"
     } catch (t: Throwable) {
         "ERR: " + Log.getStackTraceString(unwrap(t)).take(700)
     }

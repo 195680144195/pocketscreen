@@ -1,6 +1,7 @@
 package com.hiderlab.vd;
 
 import android.view.Surface;
+import android.view.SurfaceControl;
 
 interface IVdService {
     void destroy() = 16777114;
@@ -29,4 +30,6 @@ interface IVdService {
     // memory and CPU of apps read straight from /proc. spec = "pkg" or "pkg|processName", comma separated.
     // Answer: "T:<total cpu ticks>" then one line per app: "pkg|cpu ticks|rss kB|pss kB or -1"
     String appStats(String spec) = 16;
+    // turns a layer of the viewer upright while the display is rotated (rot 1, 2 or 3): "OK" or "ERR:..."
+    String turnLayer(in SurfaceControl sc, int dw, int dh, int rot) = 17;
 }
