@@ -909,10 +909,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val sc = SurfaceControl.Builder().setName("PocketScreen picture").setParent(parent).setBufferSize(dw, dh).build()
         val t = SurfaceControl.Transaction()
         t.setLayer(sc, 1)
-        // The compositor turns the buffer (dw x dh) so its content is upright: 90 degrees counter-clockwise for
-        // rotation 1, clockwise for 3, half a turn for 2 (the values are the window system's transform flags:
-        // 4 = a clockwise quarter turn, 3 = half a turn, 7 = a counter-clockwise quarter turn).
-        t.setBufferTransform(sc, when (rot) { 1 -> 7; 3 -> 4; else -> 3 })
+        // The layer is turned by a matrix so the content stands upright: a counter-clockwise quarter turn for
+        // rotation 1, clockwise for 3, half a turn for 2, then moved back into the view's (pw x ph) area.
+        // (A buffer transform doesn't work here: the layer's buffer queue resets it with every new frame.)
+        when (rot) {
+            1 -> { t.setMatrix(sc, 0f, -1f, 1f, 0f); t.setPosition(sc, 0f, dw.toFloat()) }
+            3 -> { t.setMatrix(sc, 0f, 1f, -1f, 0f); t.setPosition(sc, dh.toFloat(), 0f) }
+            else -> { t.setMatrix(sc, -1f, 0f, 0f, -1f); t.setPosition(sc, dw.toFloat(), dh.toFloat()) }
+        }
         t.setVisibility(sc, true)
         t.apply()
         t.close()
