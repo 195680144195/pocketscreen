@@ -450,7 +450,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 if (n != null && type != -1 && n == pk) found = FieldInfo(type, opt)
                 type = -1
             }
-            if (found == null) Debug.write("viewer: no text field of $pk in the system's report: ${out.take(400).replace('\n', ' | ')}")
+            if (found == null) Debug.write("viewer: no text field of $pk in the system's report: ${out.take(400).replace('\n', '|')}")
             found
         } catch (_: Throwable) { null }
     }
