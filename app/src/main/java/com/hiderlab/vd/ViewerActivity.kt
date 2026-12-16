@@ -235,7 +235,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Ui.BG)
+        root.setBackgroundColor(Color.BLACK)
         // The keyboard takes its space off the bottom of the viewer, and the whole display is scaled
         // down to fit in what is left above it (see fit()).
         Ui.applyInsets(root, ime = true, onIme = { visible, _ ->
@@ -702,8 +702,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private fun setFullscreen(on: Boolean) {
         fullscreen = on
-        // Outside full screen the edges around the picture (and behind the status bar) match the viewer bar; full screen stays black.
-        rootView.setBackgroundColor(if (on) Color.BLACK else Ui.BG)
         val v = if (on) View.GONE else View.VISIBLE
         barView.visibility = v
         bubble.visibility = if (on) View.VISIBLE else View.GONE
