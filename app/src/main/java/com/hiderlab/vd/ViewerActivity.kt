@@ -413,9 +413,45 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             setEditor(false)
             if (Build.VERSION.SDK_INT < 30) setKb(false)
         } else {
-            showKeyboard(imm, 0)
+            // Ask what the app's text field wants from the keyboard first (off the main thread), then open it like that.
+            Thread {
+                val f = readField()
+                ui.post {
+                    if (isDestroyed) return@post
+                    sv.field = f
+                    Debug.write("viewer: app text field -> " + (f?.let { "inputType=0x${Integer.toHexString(it.inputType)} imeOptions=0x${Integer.toHexString(it.imeOptions)} newline=${it.enterIsNewline}" } ?: "not found, plain text"))
+                    showKeyboard(imm, 0)
+                }
+            }.start()
             if (Build.VERSION.SDK_INT < 30) setKb(true)
         }
+    }
+
+    /** What the app on this display asked of the keyboard for its text field, read from the system. Null when not found. */
+    private fun readField(): FieldInfo? {
+        val pk = pkgOnDisplay ?: return null
+        return try {
+            val out = Vd.exec("dumpsys input_method | grep -E 'inputType=0x|packageName='")
+            if (out.startsWith("ERR")) return null
+            val typeRe = Regex("inputType=0x([0-9a-fA-F]+)")
+            val optRe = Regex("imeOptions=0x([0-9a-fA-F]+)")
+            val pkgRe = Regex("packageName=(\\S+)")
+            var found: FieldInfo? = null
+            var type = -1
+            var opt = 0
+            for (line in out.lineSequence()) {
+                val t = typeRe.find(line)
+                if (t != null) {
+                    type = t.groupValues[1].toLong(16).toInt()
+                    opt = optRe.find(line)?.groupValues?.get(1)?.toLong(16)?.toInt() ?: 0
+                    continue
+                }
+                val n = pkgRe.find(line)?.groupValues?.get(1)
+                if (n != null && type != -1 && n == pk) found = FieldInfo(type, opt)
+                type = -1
+            }
+            found
+        } catch (_: Throwable) { null }
     }
 
     /**
