@@ -419,7 +419,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 ui.post {
                     if (isDestroyed) return@post
                     sv.field = f
-                    Debug.write("viewer: app text field -> " + (f?.let { "inputType=0x${Integer.toHexString(it.inputType)} imeOptions=0x${Integer.toHexString(it.imeOptions)} newline=${it.enterIsNewline}" } ?: "not found, plain text"))
+                    Debug.write("viewer: app text field -> " + (f?.let { "inputType=0x${Integer.toHexString(it.inputType)} imeOptions=0x${Integer.toHexString(it.imeOptions)} newline=${it.enterIsNewline}" } ?: "not found, plain keys without suggestions"))
                     showKeyboard(imm, 0)
                 }
             }.start()
@@ -450,6 +450,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 if (n != null && type != -1 && n == pk) found = FieldInfo(type, opt)
                 type = -1
             }
+            if (found == null) Debug.write("viewer: no text field of $pk in the system's report: ${out.take(400).replace('\n', ' | ')}")
             found
         } catch (_: Throwable) { null }
     }

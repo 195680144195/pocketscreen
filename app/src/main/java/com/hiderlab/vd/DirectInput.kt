@@ -15,6 +15,11 @@ interface InputSink {
     fun key(action: Int, code: Int, meta: Int)
 }
 
+/** Plain text with no suggestions or autocorrect: every key goes straight through (terminals, games, anything that wants raw keys). */
+private const val RAW_TYPE = InputType.TYPE_CLASS_TEXT or
+    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+
 /** What the app's own text field asked of the keyboard (its input type and IME options). */
 class FieldInfo(val inputType: Int, val imeOptions: Int) {
     private val isText get() = (inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
@@ -30,6 +35,8 @@ class FieldInfo(val inputType: Int, val imeOptions: Int) {
 
     /** The input type for the phone keyboard. Capital letters are left to the user: the keyboard can't see what was typed. */
     fun keyboardType(): Int {
+        // "No input type" (what terminal apps use) means raw keys; some keyboards misbehave with it, so ask for plain raw text instead.
+        if ((inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_NULL) return RAW_TYPE
         val caps = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         return if (isText) inputType and caps.inv() else inputType
     }
@@ -64,8 +71,8 @@ class InputSurfaceView(ctx: Context) : SurfaceView(ctx) {
             outAttrs.imeOptions = (f.imeOptions and (EditorInfo.IME_MASK_ACTION or EditorInfo.IME_FLAG_NO_ENTER_ACTION)) or
                 EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         } else {
-            // Not known (for example a game): ordinary text with suggestions and autocorrect, Enter is a plain Enter.
-            outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+            // The app's field couldn't be read: don't force anything. Plain keys with no suggestions, Enter is a plain Enter.
+            outAttrs.inputType = RAW_TYPE
             outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
                 EditorInfo.IME_FLAG_NO_EXTRACT_UI or
                 EditorInfo.IME_ACTION_NONE
