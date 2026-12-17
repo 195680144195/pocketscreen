@@ -65,8 +65,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var subReady = false
     private var showTaps = false
     private var taps: TapDots? = null
-    private val warnBg = 0xFFFFB74D.toInt() // the "Sound muted" and "Touch input off" pills: neither the green nor the grey ones
-    private val warnFg = 0xFF3E2700.toInt()
+    // The "Sound muted" and "Touch input off" pills: a soft amber that follows the theme, so they differ from the green and grey ones without glaring.
+    private val warnBg get() = if (Ui.DARK) 0xFF5C3B00.toInt() else 0xFFFFE0B2.toInt()
+    private val warnFg get() = if (Ui.DARK) 0xFFFFD9A0.toInt() else 0xFF6D3F00.toInt()
     private lateinit var box: FrameLayout
     private var barRef: LinearLayout? = null
     private var insL = 0 // space at the left and right the picture keeps clear of (camera cutout, system bars)
@@ -365,6 +366,12 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     fingers.clear()
                 }
             }
+            invalidate()
+        }
+
+        fun clear() {
+            fingers.clear()
+            rings.clear()
             invalidate()
         }
 
@@ -763,7 +770,15 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         items.add(Ui.MenuItem(if (uiLocked) "Unlock floating buttons" else "Lock floating buttons") { toggleLock() })
         val pk = pkgOnDisplay
         items.add(Ui.MenuItem(if (pk != null && AppSettings.macroEnabled(this, pk)) "Hide macro" else "Show macro") { toggleMacro() })
+        items.add(Ui.MenuItem(if (showTaps) "Hide taps" else "Show taps") { toggleTaps() })
         Ui.menu(this, moreIcon, items)
+    }
+
+    /** Turns "Show taps" on or off right away. It is the same switch as in Settings. */
+    private fun toggleTaps() {
+        showTaps = !showTaps
+        AppSettings.setShowTaps(this, showTaps)
+        if (!showTaps) taps?.clear()
     }
 
     private fun makeMacroUi() {
