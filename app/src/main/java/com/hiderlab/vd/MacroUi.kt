@@ -176,9 +176,9 @@ class MacroUi(
     // ---- floating pieces: where they sit, and dragging them ----
 
     private fun spot(key: String, dfx: Float, dfy: Float): FloatArray {
-        // Portrait and landscape each keep their own spot; landscape follows portrait until moved there once.
+        // Portrait and landscape each keep their own spot, and moving one never moves the other.
         val land = box.width > box.height
-        val s = ((if (land) prefs.getString(key + "_land", null) else null) ?: prefs.getString(key, null))?.split(",")
+        val s = prefs.getString(if (land) key + "_land" else key, null)?.split(",")
         return try { floatArrayOf(s!![0].toFloat(), s[1].toFloat()) } catch (_: Throwable) { floatArrayOf(dfx, dfy) }
     }
 
@@ -361,6 +361,15 @@ class MacroUi(
             rebuildMarkers()
         }
         return true
+    }
+
+    /** True while a macro is counting down, recording or playing: the button can't be hidden then. */
+    fun busy(): Boolean = locked()
+
+    /** For "Hide macro" in the viewer's menu: the button (and the panel, if it is open) go away, and come back with true. */
+    fun setShown(show: Boolean) {
+        if (show) { if (!open) chipView.visibility = View.VISIBLE }
+        else { if (open) setOpen(false); chipView.visibility = View.GONE }
     }
 
     private fun setOpen(on: Boolean) {

@@ -58,6 +58,15 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var muted = false
     private var uiLocked = false
     private var lastSub = ""
+    private var subStatus = ""
+    private var subDetail = ""
+    private var subErr = false
+    private var subStat = false
+    private var subReady = false
+    private var showTaps = false
+    private var taps: TapDots? = null
+    private val warnBg = 0xFFFFB74D.toInt() // the "Sound muted" and "Touch input off" pills: neither the green nor the grey ones
+    private val warnFg = 0xFF3E2700.toInt()
     private lateinit var box: FrameLayout
     private var barRef: LinearLayout? = null
     private var insL = 0 // space at the left and right the picture keeps clear of (camera cutout, system bars)
@@ -68,7 +77,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private lateinit var fsIcon: IconView
     private lateinit var moreIcon: IconView
     private var touchEnabled = true
-    private var lastTouchHint = 0L
     private lateinit var barView: View
     private lateinit var rootView: View
     private lateinit var bubble: IconView
@@ -124,13 +132,12 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                         (if (rot != 0) " (rotated ${rot * 90}°)" else "")
                     // Only touch the view when something changed: re-setting the same text still
                     // triggers a layout pass, which shows up as a hitch once a second.
-                    val err = Vd.inputError.isNotEmpty()
-                    val statOn = pk != null && AppSettings.showStats(this@ViewerActivity)
-                    val key = if (err) "e:" + Vd.inputError else "$status\n$detail\n$statOn"
-                    if (key != lastSub) {
-                        lastSub = key
-                        showSub(status, err, statOn)
-                    }
+                    subStatus = status
+                    subDetail = detail
+                    subErr = Vd.inputError.isNotEmpty()
+                    subStat = pk != null && AppSettings.showStats(this@ViewerActivity)
+                    subReady = true
+                    redrawSub()
                 }
             }.start()
             ui.postDelayed(this, 1000)
@@ -191,6 +198,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
+        if (muted) add("Sound muted", warnFg, warnBg)
+        if (!touchEnabled) add("Touch input off", warnFg, warnBg)
         add(if (landscape) "Landscape" else "Portrait", Ui.MUTED, Ui.SURFACE2)
         add("${dw}×${dh}", Ui.MUTED, Ui.SURFACE2)
         if (rot != 0) add("Rotated ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
@@ -309,6 +318,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         suppressKb = AppSettings.suppressKeyboard(this)
         if (suppressKb) sv.editorAllowed = false
         box.addView(sv, FrameLayout.LayoutParams(1, 1, Gravity.LEFT or Gravity.CENTER_VERTICAL)) // placed by fit()
+        showTaps = AppSettings.showTaps(this)
+        taps = TapDots().also { box.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         buildOverlay()
         root.addView(box, LinearLayout.LayoutParams(-1, 0, 1f))
         // The exclusion goes on the full-width box, so it covers the real screen edges even when the
@@ -327,28 +338,66 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         loadAppName()
     }
 
+    /** "Show taps": a small circle under each finger on the display, and a ring that fades where it lifted. Never takes a touch itself. */
+    private inner class TapDots : View(this@ViewerActivity) {
+        private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL; color = android.graphics.Color.argb(80, 255, 255, 255)
+        }
+        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = Ui.dpf(this@ViewerActivity, 2f); color = android.graphics.Color.WHITE
+        }
+        private val radius = Ui.dpf(this@ViewerActivity, 20f)
+        private val fingers = HashMap<Int, android.graphics.PointF>()
+        private class Ring(val x: Float, val y: Float, val at: Long)
+        private val rings = ArrayList<Ring>()
+
+        fun track(e: MotionEvent, v: View) {
+            val ox = v.left.toFloat()
+            val oy = v.top.toFloat()
+            val i = e.actionIndex
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                    fingers[e.getPointerId(i)] = android.graphics.PointF(e.getX(i) + ox, e.getY(i) + oy)
+                MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) fingers[e.getPointerId(k)]?.set(e.getX(k) + ox, e.getY(k) + oy)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                    fingers.remove(e.getPointerId(i))?.let { rings.add(Ring(it.x, it.y, android.os.SystemClock.uptimeMillis())) }
+                MotionEvent.ACTION_CANCEL -> {
+                    for (p in fingers.values) rings.add(Ring(p.x, p.y, android.os.SystemClock.uptimeMillis()))
+                    fingers.clear()
+                }
+            }
+            invalidate()
+        }
+
+        override fun onDraw(c: android.graphics.Canvas) {
+            for (p in fingers.values) c.drawCircle(p.x, p.y, radius, fill)
+            val now = android.os.SystemClock.uptimeMillis()
+            val it = rings.iterator()
+            while (it.hasNext()) {
+                val r = it.next()
+                val t = (now - r.at) / 250f
+                if (t >= 1f) { it.remove(); continue }
+                ring.alpha = (200 * (1f - t)).toInt()
+                c.drawCircle(r.x, r.y, radius * (1f + 0.8f * t), ring)
+            }
+            if (rings.isNotEmpty()) postInvalidateOnAnimation()
+        }
+    }
+
     // ---- touch ----
 
     private fun onDisplayTouch(v: View, e: MotionEvent): Boolean {
         // While a macro is playing, your own touches on the display are ignored so they cannot clash with its taps.
         if (Macro.state(displayId) == Macro.PLAYING) return true
-        // View-only: touches are swallowed, with a short reminder now and then so it doesn't look broken.
-        if (!touchEnabled) {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-                val now = System.currentTimeMillis()
-                if (now - lastTouchHint > 4000L) {
-                    lastTouchHint = now
-                    Ui.toast(this, "Touch input is off")
-                }
-            }
-            return true
-        }
+        // View-only: touches are swallowed. The "Touch input off" pill at the top says so.
+        if (!touchEnabled) return true
         val masked = e.actionMasked
         val action = when (masked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL,
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> masked
             else -> return true
         }
+        if (showTaps) taps?.track(e, v)
         // Every finger goes to the display, so multi-touch works.
         val n = e.pointerCount
         val ids = IntArray(n)
@@ -501,7 +550,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     /** Back never closes the viewer; it is sent to the app on the display, or ignored if turned off. */
     private fun sendBack() {
-        if (!backControls) return
+        if (!backControls || !touchEnabled) return // with touch input off the app gets no Back either
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastBack < 200) return // the same gesture can arrive through two paths
         lastBack = now
@@ -518,7 +567,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
      * the display's touch is cancelled and Back is sent.
      */
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        if (!backControls) return super.dispatchTouchEvent(e)
+        if (!backControls || !touchEnabled) return super.dispatchTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val w = resources.displayMetrics.widthPixels
@@ -668,6 +717,18 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private fun showMuted(m: Boolean) {
         muted = m
+        redrawSub()
+    }
+
+    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled"
+
+    /** Rebuilds the pills under the title, only when something they show has changed. */
+    private fun redrawSub() {
+        if (!subReady) return
+        val key = subKey()
+        if (key == lastSub) return
+        lastSub = key
+        showSub(subStatus, subErr, subStat)
     }
 
     /** Locks or unlocks the floating buttons (macro and exit full screen) so they can't be dragged by accident. */
@@ -680,6 +741,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private fun showTouch(on: Boolean) {
         touchEnabled = on
+        redrawSub()
     }
 
     /** Turns touch input on or off for this app. It is the same switch as App Settings > Touch input. */
@@ -692,7 +754,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val want = !touchEnabled
         AppSettings.setTouchInput(this, pk, want)
         showTouch(want)
-        Ui.toast(this, if (want) "Touch input on" else "Touch input off: the display is view-only")
     }
 
     /** The "more" menu: mute, touch input and lock as plain text rows whose wording follows the current state. */
@@ -701,7 +762,31 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         items.add(Ui.MenuItem(if (muted) "Unmute audio" else "Mute audio") { toggleMute() })
         items.add(Ui.MenuItem(if (touchEnabled) "Turn off touch input" else "Turn on touch input") { toggleTouch() })
         items.add(Ui.MenuItem(if (uiLocked) "Unlock floating buttons" else "Lock floating buttons") { toggleLock() })
+        val pk = pkgOnDisplay
+        items.add(Ui.MenuItem(if (pk != null && AppSettings.macroEnabled(this, pk)) "Hide macro" else "Show macro") { toggleMacro() })
         Ui.menu(this, moreIcon, items)
+    }
+
+    private fun makeMacroUi() {
+        macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) }).also { it.locked = uiLocked }
+    }
+
+    /** Hides or shows the macro button. It is the same switch as App Settings > Macro, so it stays after the viewer closes. */
+    private fun toggleMacro() {
+        val pk = pkgOnDisplay
+        if (pk == null) {
+            Ui.toast(this, "App not detected on this display yet")
+            return
+        }
+        val want = !AppSettings.macroEnabled(this, pk)
+        val mu = macroUi
+        if (!want && mu != null) {
+            if (mu.busy()) { Ui.toast(this, "Stop the macro first"); return }
+            if (mu.confirmLeave { toggleMacro() }) return // unsaved changes: asked about first, then it comes back here
+            mu.setShown(false)
+        }
+        AppSettings.setMacroEnabled(this, pk, want)
+        if (want) { if (mu != null) mu.setShown(true) else makeMacroUi() }
     }
 
     private fun toggleMute() {
@@ -721,9 +806,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         showMuted(Vd.isMuted(this, pkg))
         showTouch(AppSettings.touchInput(this, pkg))
         // The macro controls exist only for apps that have Macro switched on in their settings.
-        if (macroUi == null && AppSettings.macroEnabled(this, pkg)) {
-            macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) }).also { it.locked = uiLocked }
-        }
+        if (macroUi == null && AppSettings.macroEnabled(this, pkg)) makeMacroUi()
         if (!fsDecided) {
             fsDecided = true
             if (AppSettings.fullscreen(this, pkg)) setFullscreen(true)

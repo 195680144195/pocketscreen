@@ -70,15 +70,20 @@ object AppSettings {
 
     /**
      * Where the full screen bubble rests: which side, and how far down (0..1). Portrait and landscape each keep their
-     * own spot; landscape follows the portrait spot until the bubble has been moved there once.
+     * own spot, and moving one never moves the other.
      */
-    private fun bubbleKey(c: Context, base: String, land: Boolean) = if (land && p(c).contains(base + "_land")) base + "_land" else base
+    @Suppress("UNUSED_PARAMETER")
+    private fun bubbleKey(c: Context, base: String, land: Boolean) = if (land) base + "_land" else base
     fun bubbleRight(c: Context, land: Boolean = false): Boolean = p(c).getBoolean(bubbleKey(c, "bubble_right", land), true)
     fun bubbleY(c: Context, land: Boolean = false): Float = p(c).getFloat(bubbleKey(c, "bubble_y", land), 0.25f)
     fun setBubble(c: Context, right: Boolean, y: Float, land: Boolean = false) {
         val sfx = if (land) "_land" else ""
         p(c).edit().putBoolean("bubble_right$sfx", right).putFloat("bubble_y$sfx", y).apply()
     }
+
+    /** "Show taps": a small circle where a finger touches the viewer. */
+    fun showTaps(c: Context): Boolean = p(c).getBoolean("show_taps", false)
+    fun setShowTaps(c: Context, on: Boolean) { p(c).edit().putBoolean("show_taps", on).apply() }
 
     /** Per-app auto-stop. -1 means "use the default from Settings", 0 means off. */
     fun appBattery(c: Context, pkg: String): Int = p(c).getInt("auto_bat_$pkg", -1)

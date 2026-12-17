@@ -328,6 +328,23 @@ object Vd {
 
     fun removePreset(ctx: Context, pkg: String) { writePresets(ctx, presets(ctx).filter { it.first != pkg }) }
 
+    /** Why launching [pkg] on a hidden display is risky (worded to follow "This is "), or null for an ordinary app. */
+    fun sensitiveReason(ctx: Context, pkg: String): String? {
+        if (pkg == ctx.packageName) return "PocketScreen itself"
+        if (pkg.startsWith("io.github.alreadynoob.pocketscreen") || pkg.startsWith("com.hiderlab.vd") ||
+            Apps.label(ctx, pkg).startsWith("PocketScreen", ignoreCase = true)) return "another copy or build of PocketScreen"
+        when (pkg) {
+            "com.android.systemui" -> return "part of Android's system interface (the status bar and navigation)"
+            "com.android.settings" -> return "the phone's Settings app"
+            "android" -> return "part of Android itself"
+        }
+        try {
+            val home = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME)
+            if (ctx.packageManager.queryIntentActivities(home, 0).any { it.activityInfo.packageName == pkg }) return "a home screen (launcher)"
+        } catch (_: Throwable) {}
+        return null
+    }
+
     // ---- uninstalled apps ----
 
     /**

@@ -615,6 +615,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun askSensitive(pkg: String, why: String, go: () -> Unit) {
+        val name = Apps.label(this, pkg)
+        Ui.sheet(this) { body, dlg ->
+            Ui.add(body, Ui.text(this, "Launch $name?", 22f, Ui.TEXT, bold = true), top = 0)
+            Ui.add(body, Ui.text(this, "This is $why. Opening it on a hidden display can make the phone's screen, buttons or gestures " +
+                "act strangely, or close PocketScreen. Only go on if you're sure.", 14f, Ui.MUTED), top = 12)
+            Ui.add(body, Ui.button(this, "Launch anyway", Ui.Kind.DANGER) { dlg.dismiss(); go() }, top = 16)
+            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+        }
+    }
+
     /** "3:42 AM", or "Nov 11, 3:42 AM" when it wasn't today. */
     private fun stopTime(whenMs: Long): String {
         val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
@@ -1025,7 +1036,18 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun launchApp(pkg: String, landscape: Boolean) {
+    private fun launchApp(pkg: String, landscape: Boolean, checked: Boolean = false) {
+        // PocketScreen itself, a home screen or a core system app: ask first, then come back here.
+        if (!checked) {
+            bg {
+                val why = if (Vd.displayOf(pkg) == null) Vd.sensitiveReason(this, pkg) else null
+                runOnUiThread {
+                    if (why == null) launchApp(pkg, landscape, true)
+                    else askSensitive(pkg, why) { launchApp(pkg, landscape, true) }
+                }
+            }
+            return
+        }
         // A second tap while the first launch is still starting must not start another copy.
         if (!launching.add(pkg)) {
             Ui.toast(this, "${Apps.label(this, pkg)} is already launching")
@@ -1775,6 +1797,9 @@ class MainActivity : Activity() {
                     // Shown or removed right away, not after the next refresh.
                     if (it) startStats() else { stopStats(); statsCache = emptyMap() }
                     rerender()
+                },
+                settingsToggle("Show taps", "Shows a small circle where you touch the viewer.", AppSettings.showTaps(this)) {
+                    AppSettings.setShowTaps(this, it)
                 },
                 settingsToggle("Confirm before launching", "Ask first when an app is started from Quick launch or a Relaunch button.", AppSettings.confirmLaunch(this)) {
                     AppSettings.setConfirmLaunch(this, it)
