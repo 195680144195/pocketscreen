@@ -74,6 +74,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var insR = 0
     private lateinit var titleView: TextView
     private lateinit var subRow: FitRow
+    private lateinit var titlesCol: LinearLayout
+    private lateinit var pillsBar: LinearLayout
     private lateinit var kbIcon: IconView
     private lateinit var fsIcon: IconView
     private lateinit var moreIcon: IconView
@@ -177,6 +179,32 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         if (c.text.toString() != ct) c.text = ct
     }
 
+    /** In portrait the pills sit in a row of their own across the whole screen and wrap onto more lines when needed; in landscape they stay under the title. */
+    private fun placePills() {
+        if (!::subRow.isInitialized || !::pillsBar.isInitialized) return
+        val portrait = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        val want: ViewGroup = if (portrait) pillsBar else titlesCol
+        if (subRow.parent !== want) {
+            (subRow.parent as? ViewGroup)?.removeView(subRow)
+            if (portrait) {
+                subRow.maxLines = 3
+                want.addView(subRow, LinearLayout.LayoutParams(-1, -2))
+            } else {
+                subRow.maxLines = 1
+                want.addView(subRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@ViewerActivity, 3) })
+            }
+        }
+        updatePillsBar()
+    }
+
+    /** The full-width row shows only while it has pills in it, and not in full screen. */
+    private fun updatePillsBar() {
+        if (!::pillsBar.isInitialized) return
+        val on = subRow.parent === pillsBar && subRow.childCount > 0 && !fullscreen
+        val v = if (on) View.VISIBLE else View.GONE
+        if (pillsBar.visibility != v) pillsBar.visibility = v
+    }
+
     /** The pills under the title: how long it has run (accent), memory and CPU, then the display's shape and size. */
     private fun showSub(status: String, err: Boolean, stats: Boolean = false) {
         subRow.removeAllViews()
@@ -192,6 +220,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         if (err) {
             add("Input error: ${Vd.inputError}", Ui.BAD, Ui.SURFACE2)
+            updatePillsBar()
             return
         }
         if (status.isNotEmpty()) add(status, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
@@ -204,6 +233,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         add(if (landscape) "Landscape" else "Portrait", Ui.MUTED, Ui.SURFACE2)
         add("${dw}×${dh}", Ui.MUTED, Ui.SURFACE2)
         if (rot != 0) add("Rotated ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
+        updatePillsBar()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -296,6 +326,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         titles.addView(titleView)
         titles.addView(subRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@ViewerActivity, 3) })
         bar.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        titlesCol = titles
 
         uiLocked = AppSettings.uiLocked(this)
         fsIcon = boxed(IconView.FULLSCREEN, "Full screen") { fsDecided = true; setFullscreen(true) }
@@ -308,6 +339,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         addBtn(moreIcon)
         root.addView(bar, LinearLayout.LayoutParams(-1, Ui.dp(this, 56)))
         barRef = bar
+        // In portrait the pills get a row of their own across the whole screen (placePills moves them there).
+        pillsBar = LinearLayout(this)
+        pillsBar.orientation = LinearLayout.VERTICAL
+        pillsBar.setBackgroundColor(Ui.BG)
+        pillsBar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), Ui.dp(this, 8))
+        pillsBar.visibility = View.GONE
+        root.addView(pillsBar, LinearLayout.LayoutParams(-1, -2))
+        placePills()
         barView = bar
         rootView = root
 
@@ -347,7 +386,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE; strokeWidth = Ui.dpf(this@ViewerActivity, 2f); color = android.graphics.Color.WHITE
         }
-        private val radius = Ui.dpf(this@ViewerActivity, 20f)
+        private val radius = Ui.dpf(this@ViewerActivity, 16f)
         private val fingers = HashMap<Int, android.graphics.PointF>()
         private val rings = ArrayList<Triple<Float, Float, Long>>() // x, y, when it lifted
 
@@ -384,7 +423,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 val t = (now - r.third) / 250f
                 if (t >= 1f) { it.remove(); continue }
                 ring.alpha = (200 * (1f - t)).toInt()
-                c.drawCircle(r.first, r.second, radius * (1f + 0.8f * t), ring)
+                c.drawCircle(r.first, r.second, radius * (1f + 0.75f * t), ring)
             }
             if (rings.isNotEmpty()) postInvalidateOnAnimation()
         }
@@ -838,6 +877,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         fullscreen = on
         val v = if (on) View.GONE else View.VISIBLE
         barView.visibility = v
+        updatePillsBar()
         bubble.visibility = if (on) View.VISIBLE else View.GONE
         rootView.requestApplyInsets()
         if (!on) { ui.removeCallbacks(fadeRun); bubble.animate().cancel() }
@@ -1096,6 +1136,12 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             val pr = Ui.dp(this, 8) + barR
             if (it.paddingLeft != pl || it.paddingRight != pr) it.setPadding(pl, 0, pr, 0)
         }
+        if (::pillsBar.isInitialized) {
+            val pl = Ui.dp(this, 12) + barL
+            val pr = Ui.dp(this, 12) + barR
+            if (pillsBar.paddingLeft != pl || pillsBar.paddingRight != pr) pillsBar.setPadding(pl, 0, pr, Ui.dp(this, 8))
+            placePills() // the phone may have been turned
+        }
         if (::box.isInitialized && ::sv.isInitialized) fit()
     }
 
@@ -1170,41 +1216,60 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 }
 
-/** A row of small pills that shows as many whole pills as fit and hides the rest, so none is cut in half. */
+/**
+ * A row of small pills that shows as many whole pills as fit, wrapping onto more lines up to [maxLines], and hides the
+ * rest, so none is cut in half.
+ */
 private class FitRow(ctx: Context) : ViewGroup(ctx) {
     private val gap = Ui.dp(ctx, 5)
+    private val lineGap = Ui.dp(ctx, 5)
     private var shown = 0
+    private var xs = IntArray(0)
+    private var ys = IntArray(0)
+
+    var maxLines = 1
+        set(v) { if (field != v) { field = v; requestLayout() } }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val avail = MeasureSpec.getSize(wSpec)
         val atMost = MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        var used = 0
-        var h = 0
+        if (xs.size < childCount) { xs = IntArray(childCount); ys = IntArray(childCount) }
+        var x = 0
+        var y = 0
+        var lineH = 0
+        var line = 1
+        var widest = 0
         shown = 0
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             c.measure(atMost, free)
-            val need = c.measuredWidth + if (i > 0) gap else 0
+            val w = c.measuredWidth
+            var px = if (x == 0) 0 else x + gap
             // The first pill is always shown (shortened with "..." if it must be); the rest only when they fit whole.
-            if (i > 0 && used + need > avail) break
-            used += need
-            h = maxOf(h, c.measuredHeight)
+            if (i > 0 && px + w > avail) {
+                if (line >= maxLines) break
+                line++
+                y += lineH + lineGap
+                lineH = 0
+                px = 0
+            }
+            xs[i] = px
+            ys[i] = y
+            x = px + w
+            widest = maxOf(widest, x)
+            lineH = maxOf(lineH, c.measuredHeight)
             shown = i + 1
         }
-        setMeasuredDimension(if (MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY) avail else used, h)
+        val total = if (shown == 0) 0 else y + lineH
+        setMeasuredDimension(if (MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY) avail else widest, total)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        var x = 0
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            if (i < shown) {
-                c.layout(x, 0, x + c.measuredWidth, c.measuredHeight)
-                x += c.measuredWidth + gap
-            } else {
-                c.layout(0, 0, 0, 0)
-            }
+            if (i < shown) c.layout(xs[i], ys[i], xs[i] + c.measuredWidth, ys[i] + c.measuredHeight)
+            else c.layout(0, 0, 0, 0)
         }
     }
 
