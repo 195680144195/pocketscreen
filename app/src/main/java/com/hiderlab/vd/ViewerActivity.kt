@@ -348,8 +348,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         private val radius = Ui.dpf(this@ViewerActivity, 20f)
         private val fingers = HashMap<Int, android.graphics.PointF>()
-        private class Ring(val x: Float, val y: Float, val at: Long)
-        private val rings = ArrayList<Ring>()
+        private val rings = ArrayList<Triple<Float, Float, Long>>() // x, y, when it lifted
 
         fun track(e: MotionEvent, v: View) {
             val ox = v.left.toFloat()
@@ -360,9 +359,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     fingers[e.getPointerId(i)] = android.graphics.PointF(e.getX(i) + ox, e.getY(i) + oy)
                 MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) fingers[e.getPointerId(k)]?.set(e.getX(k) + ox, e.getY(k) + oy)
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
-                    fingers.remove(e.getPointerId(i))?.let { rings.add(Ring(it.x, it.y, android.os.SystemClock.uptimeMillis())) }
+                    fingers.remove(e.getPointerId(i))?.let { rings.add(Triple(it.x, it.y, android.os.SystemClock.uptimeMillis())) }
                 MotionEvent.ACTION_CANCEL -> {
-                    for (p in fingers.values) rings.add(Ring(p.x, p.y, android.os.SystemClock.uptimeMillis()))
+                    for (p in fingers.values) rings.add(Triple(p.x, p.y, android.os.SystemClock.uptimeMillis()))
                     fingers.clear()
                 }
             }
@@ -375,10 +374,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             val it = rings.iterator()
             while (it.hasNext()) {
                 val r = it.next()
-                val t = (now - r.at) / 250f
+                val t = (now - r.third) / 250f
                 if (t >= 1f) { it.remove(); continue }
                 ring.alpha = (200 * (1f - t)).toInt()
-                c.drawCircle(r.x, r.y, radius * (1f + 0.8f * t), ring)
+                c.drawCircle(r.first, r.second, radius * (1f + 0.8f * t), ring)
             }
             if (rings.isNotEmpty()) postInvalidateOnAnimation()
         }
