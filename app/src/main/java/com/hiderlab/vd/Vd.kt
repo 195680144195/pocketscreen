@@ -268,42 +268,64 @@ object Vd {
 
     fun fpsText(s: Stat?) = s?.fps?.let { "$it FPS" } ?: "– FPS"
 
-    /** Memory and CPU as above, plus each app's frames per second when [withFps]. */
+    /**
+     * Memory and CPU as above, plus each app's frames per second when [withFps]. The frame rates are read in parallel
+     * with memory and CPU and never hold them up for more than half a second (the last reading is used then).
+     */
     fun appStats(pkgs: List<String>, withFps: Boolean): Map<String, Stat> {
+        val jobs = if (withFps) pkgs.associateWith { p -> fpsPool.submit(java.util.concurrent.Callable<Int?> { fpsOf(p) }) } else emptyMap()
         val res = HashMap<String, Stat>(appStats(pkgs))
-        if (withFps) for (p in pkgs) res[p] = (res[p] ?: Stat(null, null)).copy(fps = fpsOf(p))
+        if (withFps) {
+            val deadline = System.nanoTime() + 500_000_000L
+            for ((p, job) in jobs) {
+                val f: Int? = try {
+                    job.get(maxOf(0L, deadline - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS)
+                } catch (_: java.util.concurrent.TimeoutException) { fpsStates[p]?.fps } catch (_: Throwable) { null }
+                res[p] = (res[p] ?: Stat(null, null)).copy(fps = f)
+            }
+        }
         return res
     }
 
     // ---- frames per second ----
 
-    private class FpsState { var layer: String? = null; var checked = 0L; var at = 0L; var fps: Int? = null; var misses = 0 }
+    private class FpsState { @Volatile var fps: Int? = null; var layer: String? = null; var checked = 0L; var at = 0L }
     private val fpsStates = java.util.concurrent.ConcurrentHashMap<String, FpsState>()
+    private val fpsPool: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newCachedThreadPool(
+        java.util.concurrent.ThreadFactory { r -> Thread(r, "vd-fps").also { it.isDaemon = true } })
+    private val wsRe = Regex("\\s+")
 
     /**
-     * Frames per second from a layer's frame times (`dumpsys SurfaceFlinger --latency`, newest last): the number of frames
-     * in the last second, 0 when nothing new has been shown for two seconds, null when there are no times to read.
+     * Frames per second from a layer's frame times (`dumpsys SurfaceFlinger --latency`, oldest first, [t0] = the time just
+     * before it was read): the frames of the last second. Null when there are no times to read at all.
      */
-    private fun fpsFromLatency(out: String): Int? {
-        // Three columns per frame: when the app wanted it shown, when it was shown, when it was ready.
-        val cols = Array(3) { ArrayList<Long>() }
+    private fun fpsFromLatency(out: String, t0: Long): Int? {
+        // Per frame: when the app wanted it shown and when it was shown (nanoseconds). The first line is the screen's refresh period.
+        val wanted = ArrayList<Long>()
+        val shown = ArrayList<Long>()
         for (line in out.lineSequence()) {
-            val f = line.trim().split(Regex("\\s+"))
-            if (f.size < 3) continue // the first line is just the screen's refresh period
-            for (c in 0..2) {
-                val t = f[c].toLongOrNull() ?: continue
-                if (t > 0L && t < Long.MAX_VALUE / 2) cols[c].add(t) // a frame not shown yet carries a huge placeholder time
-            }
+            val f = line.trim().split(wsRe)
+            if (f.size < 2) continue
+            f[0].toLongOrNull()?.let { if (it > 0L && it < Long.MAX_VALUE / 2) wanted.add(it) }
+            f[1].toLongOrNull()?.let { if (it > 0L && it < Long.MAX_VALUE / 2) shown.add(it) } // a frame not shown yet carries a huge placeholder
         }
-        // "Shown" is the most exact; if the system doesn't fill it in, "ready", then "wanted".
-        val times = intArrayOf(1, 2, 0).map { cols[it] }.firstOrNull { it.size >= 2 } ?: return null
+        // "Shown" is the exact one; if the system doesn't fill it in, "wanted" does.
+        val times = if (shown.size >= 2) shown else wanted
+        if (times.size < 2) return null
         var newest = 0L
         for (t in times) if (t > newest) newest = t
-        if (System.nanoTime() - newest > 2_000_000_000L) return 0
-        val recent = times.filter { it > newest - 1_000_000_000L }.sorted()
-        if (recent.size < 2) return 0
-        val span = recent.last() - recent.first()
-        return if (span <= 0L) null else Math.round((recent.size - 1) * 1e9 / span).toInt()
+        // Frames still coming in: the second ends at the newest frame, so a steady 60 Hz app reads 60 and not 59 or 61.
+        // Frames stopped: the second ends now, so the number falls away as the frames age out.
+        val anchor = if (t0 - newest < 250_000_000L) newest else t0
+        val from = anchor - 1_000_000_000L
+        var n = 0
+        var first = Long.MAX_VALUE
+        for (t in times) if (t > from && t <= anchor) { n++; if (t < first) first = t }
+        if (anchor == newest && n >= 4) {
+            val span = newest - first
+            if (span > 0L) return Math.round((n - 1) * 1e9 / span).toInt()
+        }
+        return n
     }
 
     // Newer Android prints each layer as "RequestedLayerState{<name>#<id> parentId=.. z=.. layerStack=..}"; older just the name.
@@ -325,41 +347,49 @@ object Vd {
             names.filter { "SurfaceView" !in it && "(BLAST)" !in it && '/' in it }).distinct().take(6)
     }
 
-    /** The newest ~100 frame times of one layer (cut to the newest so the helper's output limit can't cut off the end). */
+    /** All the frame times the system keeps for one layer (the newest ~127), two columns only so they fit the helper's output limit. */
     private fun latencyOf(layer: String): String =
-        exec("dumpsys SurfaceFlinger --latency '" + layer.replace("'", "'\\''") + "' | tail -n 100")
+        exec("dumpsys SurfaceFlinger --latency '" + layer.replace("'", "'\\''") + "' | cut -f1,2")
 
     /**
-     * How many frames per second [pkg] is putting on screen, or null when that can't be read. Sampled at most every two
-     * seconds per app; the right layer is looked for again every 30 s (apps replace their layers).
+     * How many frames per second [pkg] is putting on screen, or null when that can't be read. Sampled at most every
+     * 0.7 s per app. The right layer is looked for at the start, again every 10 s (an app can start drawing somewhere
+     * else) and right away when the one in use disappears (the app was restarted).
      */
     fun fpsOf(pkg: String): Int? {
         val st = fpsStates.getOrPut(pkg) { FpsState() }
         synchronized(st) {
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now - st.at < 1800L) return st.fps
+            if (now - st.at < 700L) return st.fps
             st.at = now
             try {
                 val layer = st.layer
-                val lookNow = if (layer == null) now - st.checked > 10_000L else (now - st.checked > 30_000L || st.misses >= 2)
-                if (lookNow) {
+                var f: Int? = null
+                var resolve = layer == null && now - st.checked > 2500L
+                if (layer != null) {
+                    if (now - st.checked > 10_000L) resolve = true
+                    else {
+                        val t0 = System.nanoTime()
+                        f = fpsFromLatency(latencyOf(layer), t0)
+                        if (f == null && now - st.checked > 1000L) resolve = true
+                    }
+                }
+                if (resolve) {
                     st.checked = now
-                    st.misses = 0
-                    var bestLayer: String? = null
-                    var best = -1
                     val names = layerNamesFor(pkg)
-                    for (n in names) {
-                        val f = fpsFromLatency(latencyOf(n)) ?: continue
-                        if (f > best) { best = f; bestLayer = n }
+                    val t0 = System.nanoTime()
+                    val jobs = names.map { n -> fpsPool.submit(java.util.concurrent.Callable<Int?> { fpsFromLatency(latencyOf(n), t0) }) }
+                    var best = -1
+                    var bestLayer: String? = null
+                    for ((i, job) in jobs.withIndex()) {
+                        val v = (try { job.get(2, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) { null }) ?: continue
+                        if (v > best) { best = v; bestLayer = names[i] }
                     }
                     st.layer = bestLayer
-                    st.fps = if (bestLayer != null) best else null
+                    f = if (bestLayer != null) best else null
                     log("fps: $pkg: " + (if (bestLayer != null) "$best from $bestLayer" else "no frame times in ${names.size} layers"))
-                } else if (layer != null) {
-                    val f = fpsFromLatency(latencyOf(layer))
-                    if (f == null) st.misses++ else st.misses = 0
-                    st.fps = f
-                } else st.fps = null
+                }
+                st.fps = f
             } catch (_: Throwable) { st.fps = null }
             return st.fps
         }
