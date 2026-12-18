@@ -465,7 +465,7 @@ class MainActivity : Activity() {
 
     // ---- memory and CPU pills: refreshed once a second while this screen is open, written into the pills in place ----
 
-    private class StatPill(val pkg: String, val mem: TextView?, val cpu: TextView?, val fps: TextView?)
+    private class StatPill(val pkg: String, val mem: TextView?, val cpu: TextView?)
     private val statPills = ArrayList<StatPill>()
     private var statsRunning = false
     @Volatile private var statsBusy = false
@@ -474,12 +474,12 @@ class MainActivity : Activity() {
         override fun run() {
             if (!statsRunning) return
             val pkgs = lastRows.map { it.pkg }.distinct()
-            if (pkgs.isEmpty() || !AppSettings.statsOn(applicationContext, pkgs)) { statsRunning = false; return }
+            if (pkgs.isEmpty() || !AppSettings.showStats(applicationContext)) { statsRunning = false; return }
             if (!statsBusy) {
                 statsBusy = true
                 statsExec.execute {
                     try {
-                        statsCache = Vd.appStats(pkgs, pkgs.filter { AppSettings.showFps(applicationContext, it) })
+                        statsCache = Vd.appStats(pkgs, emptyList())
                         runOnUiThread { applyStats() }
                     } catch (_: Throwable) {
                     } finally { statsBusy = false }
@@ -491,7 +491,7 @@ class MainActivity : Activity() {
 
     private fun startStats() {
         if (statsRunning || isFinishing || isDestroyed) return
-        if (lastRows.isEmpty() || !AppSettings.statsOn(applicationContext, lastRows.map { it.pkg })) return
+        if (lastRows.isEmpty() || !AppSettings.showStats(applicationContext)) return
         statsRunning = true
         tickHandler.post(statsLoop)
     }
@@ -509,7 +509,6 @@ class MainActivity : Activity() {
             val s = statsCache[sp.pkg]
             sp.mem?.let { val t = memText(s); if (it.text.toString() != t) it.text = t }
             sp.cpu?.let { val t = cpuText(s); if (it.text.toString() != t) it.text = t }
-            sp.fps?.let { val t = Vd.fpsText(s); if (it.text.toString() != t) it.text = t }
         }
     }
 
@@ -766,13 +765,11 @@ class MainActivity : Activity() {
             Vd.sessionText(this, r.pkg)?.let { addPill("Running $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             Vd.remainingText(this, r.pkg)?.let { addPill(it, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-            val showFps = AppSettings.showFps(this, r.pkg)
-            if (showStats || showFps) {
-                // The pills are there from the start (with a dash) and are filled in place every second.
-                val mem = if (showStats) addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
-                val cpu = if (showStats) addPill(cpuText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
-                val fps = if (showFps) addPill(Vd.fpsText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
-                statPills.add(StatPill(r.pkg, mem, cpu, fps))
+            if (showStats) {
+                // Both pills are there from the start (with a dash) and are filled in place every second.
+                val mem = addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+                val cpu = addPill(cpuText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+                statPills.add(StatPill(r.pkg, mem, cpu))
             }
             val cp = LinearLayout.LayoutParams(0, -2, 1f)
             cp.leftMargin = dp(14)
@@ -1728,11 +1725,7 @@ class MainActivity : Activity() {
             section("Viewer", listOf(
                 settingsToggle("Open in full screen", "The display fills the screen; a floating bubble opens the controls.", AppSettings.fullscreen(this, pkg)) { AppSettings.setFullscreen(this, pkg, it) },
                 settingsToggle("Touch input", "Off makes the viewer view-only: touches on the display are ignored. The keyboard still works.", AppSettings.touchInput(this, pkg)) { AppSettings.setTouchInput(this, pkg, it) },
-                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing, on the app list and at the top of the viewer.", AppSettings.showFps(this, pkg)) {
-                    AppSettings.setShowFps(this, pkg, it)
-                    rerender()
-                    if (it) startStats()
-                },
+                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing, as a small counter in the viewer that you can drag anywhere.", AppSettings.showFps(this, pkg)) { AppSettings.setShowFps(this, pkg, it) },
                 settingsTri("Suppress keyboard requests", "Keyboard only opens from the keyboard icon.",
                     AppSettings.appSuppressKeyboard(this, pkg), AppSettings.suppressKeyboard(this)) { AppSettings.setAppSuppressKeyboard(this, pkg, it) },
                 settingsTri("Back gesture controls the app", "Back inside the viewer goes back inside the app.",
@@ -1788,7 +1781,7 @@ class MainActivity : Activity() {
                 settingsToggle("Show memory and CPU", "On each running app. Turn off for faster refreshing.", AppSettings.showStats(this)) {
                     AppSettings.setShowStats(this, it)
                     // Shown or removed right away, not after the next refresh.
-                    if (AppSettings.statsOn(this, lastRows.map { r -> r.pkg })) startStats() else { stopStats(); statsCache = emptyMap() }
+                    if (it) startStats() else { stopStats(); statsCache = emptyMap() }
                     rerender()
                 },
                 settingsToggle("Show taps", "Shows a small circle where you touch the viewer.", AppSettings.showTaps(this)) {

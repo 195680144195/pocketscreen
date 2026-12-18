@@ -56,12 +56,10 @@ object AppSettings {
     fun autoStopAt(c: Context): Int = p(c).getInt("auto_at", 0)
     fun setAutoStopAt(c: Context, v: Int) { p(c).edit().putInt("auto_at", v).apply() }
 
-    /** Show one app's frames per second, on the app list and in the viewer. Off by default: reading it is a small system call every second. */
+    /** Show one app's frames per second as a floating counter in the viewer. Off by default: reading it is a small system call every second. */
     fun showFps(c: Context, pkg: String): Boolean = p(c).getBoolean("fps_$pkg", false)
     fun setShowFps(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("fps_$pkg", on).apply() }
 
-    /** Memory/CPU and FPS share one refresh loop: it runs when memory and CPU are on or one of [pkgs] has FPS on. */
-    fun statsOn(c: Context, pkgs: Collection<String>): Boolean = showStats(c) || pkgs.any { showFps(c, it) }
 
     /** Show memory and CPU on each running app. On by default; turning it off makes refreshing faster. */
     fun showStats(c: Context): Boolean = p(c).getBoolean("show_stats", true)
@@ -102,6 +100,14 @@ object AppSettings {
     /** The opened bubbles close by themselves after this many seconds without a touch (0 = never). */
     fun bubbleCollapseSecs(c: Context): Int = p(c).getInt("bubble_collapse", 5).coerceIn(0, 120)
     fun setBubbleCollapseSecs(c: Context, v: Int) { p(c).edit().putInt("bubble_collapse", v.coerceIn(0, 120)).apply() }
+
+    /** Where the floating FPS counter rests (0..1 across and down the viewer). Portrait and landscape each keep their own spot. */
+    fun fpsX(c: Context, land: Boolean = false): Float = p(c).getFloat(bubbleKey(c, "fps_pos_x", land), 0.03f)
+    fun fpsY(c: Context, land: Boolean = false): Float = p(c).getFloat(bubbleKey(c, "fps_pos_y", land), 0.08f)
+    fun setFpsPos(c: Context, x: Float, y: Float, land: Boolean = false) {
+        val sfx = if (land) "_land" else ""
+        p(c).edit().putFloat("fps_pos_x$sfx", x).putFloat("fps_pos_y$sfx", y).apply()
+    }
 
     /** "Show taps": a small circle where a finger touches the viewer. */
     fun showTaps(c: Context): Boolean = p(c).getBoolean("show_taps", false)

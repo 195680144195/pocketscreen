@@ -149,7 +149,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     subStatus = status
                     subDetail = detail
                     subErr = Vd.inputError.isNotEmpty()
-                    subStat = pk != null && (AppSettings.showStats(this@ViewerActivity) || pk.let { AppSettings.showFps(this@ViewerActivity, it) })
+                    subStat = pk != null && AppSettings.showStats(this@ViewerActivity)
                     subReady = true
                     redrawSub()
                 }
@@ -160,7 +160,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private var statMem: TextView? = null
     private var statCpu: TextView? = null
-    private var statFps: TextView? = null
     private var statLast: Vd.Stat? = null
     @Volatile private var statBusy = false
 
@@ -186,7 +185,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun applyStat() {
         statMem?.let { val t = Vd.memText(statLast); if (it.text.toString() != t) it.text = t }
         statCpu?.let { val t = Vd.cpuText(statLast); if (it.text.toString() != t) it.text = t }
-        statFps?.let { val t = Vd.fpsText(statLast); if (it.text.toString() != t) it.text = t }
+        updateFpsCounter()
     }
 
     /** In portrait the pills sit in a row of their own across the whole screen and wrap onto more lines when needed; in landscape they stay under the title. */
@@ -220,7 +219,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         subRow.removeAllViews()
         statMem = null
         statCpu = null
-        statFps = null
         fun add(label: String, fg: Int, bg: Int): TextView {
             val t = Ui.pill(this, label, fg, bg, 11f)
             t.isSingleLine = true
@@ -240,7 +238,6 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
                 statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             }
-            if (fpsOn()) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
         if (muted) add("Sound muted", warnFg, warnBg)
         if (!touchEnabled) add("Touch input off", warnFg, warnBg)
@@ -781,7 +778,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         redrawSub()
     }
 
-    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled\n${fpsOn()}"
+    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled"
 
     /** Rebuilds the pills under the title, only when something they show has changed. */
     private fun redrawSub() {
@@ -827,6 +824,69 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         Ui.menu(this, moreIcon, items)
     }
 
+    // ---- the FPS counter: a small label that floats over the viewer and can be dragged anywhere (it never snaps) ----
+
+    private lateinit var fpsView: TextView
+    private var fpsDragging = false
+    private var fpsLand: Boolean? = null
+    private var fpsFx = 0.03f
+    private var fpsFy = 0.08f
+
+    private fun buildFpsCounter() {
+        val t = Ui.text(this, "– FPS", 12f, Color.WHITE, bold = true)
+        t.isSingleLine = true
+        t.gravity = Gravity.CENTER
+        t.minWidth = Ui.dp(this, 70)
+        t.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5))
+        t.background = Ui.shape(Color.argb(190, 20, 24, 30), Ui.dp(this, 12).toFloat(), Color.argb(90, 255, 255, 255), 1)
+        t.visibility = View.GONE
+        var dx = 0f; var dy = 0f
+        t.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { dx = v.x - e.rawX; dy = v.y - e.rawY; fpsDragging = true }
+                MotionEvent.ACTION_MOVE -> if (fpsDragging) {
+                    v.x = (e.rawX + dx).coerceIn(0f, (box.width - v.width).coerceAtLeast(0).toFloat())
+                    v.y = (e.rawY + dy).coerceIn(0f, (box.height - v.height).coerceAtLeast(0).toFloat())
+                }
+                MotionEvent.ACTION_UP -> {
+                    fpsDragging = false
+                    fpsFx = (v.x / (box.width - v.width).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    fpsFy = (v.y / (box.height - v.height).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    AppSettings.setFpsPos(this, fpsFx, fpsFy, box.width > box.height)
+                }
+                MotionEvent.ACTION_CANCEL -> { fpsDragging = false; placeFps() }
+            }
+            true
+        }
+        fpsView = t
+        box.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        t.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFps() }
+        box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeFps() }
+    }
+
+    /** Shows the counter while this app has "Show FPS" on, with the latest reading. */
+    private fun updateFpsCounter() {
+        if (!::fpsView.isInitialized) return
+        val show = fpsOn()
+        fpsView.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val t = Vd.fpsText(statLast)
+        if (fpsView.text.toString() != t) fpsView.text = t
+        placeFps()
+    }
+
+    private fun placeFps() {
+        if (!::fpsView.isInitialized || box.width <= 0 || fpsDragging || fpsView.width <= 0) return
+        val land = box.width > box.height
+        if (fpsLand != land) {
+            fpsLand = land
+            fpsFx = AppSettings.fpsX(this, land)
+            fpsFy = AppSettings.fpsY(this, land)
+        }
+        fpsView.x = fpsFx.coerceIn(0f, 1f) * (box.width - fpsView.width).coerceAtLeast(0)
+        fpsView.y = fpsFy.coerceIn(0f, 1f) * (box.height - fpsView.height).coerceAtLeast(0)
+    }
+
     private fun fpsOn(): Boolean { val pk = pkgOnDisplay; return pk != null && AppSettings.showFps(this, pk) }
 
     /** Shows or hides the FPS pill right away. It is the same switch as App Settings > Show FPS, so it stays after the viewer closes. */
@@ -838,9 +898,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         val want = !AppSettings.showFps(this, pk)
         AppSettings.setShowFps(this, pk, want)
-        subStat = AppSettings.showStats(this) || want
         statLast = statLast?.copy(fps = null)
-        redrawSub()
+        updateFpsCounter()
         ui.removeCallbacks(statLoop)
         ui.post(statLoop)
     }
@@ -877,6 +936,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private fun applyPerApp(pkg: String) {
         pkgOnDisplay = pkg
+        updateFpsCounter()
         showMuted(Vd.isMuted(this, pkg))
         showTouch(AppSettings.touchInput(this, pkg))
         if (macroUi == null) makeMacroUi()
@@ -1015,32 +1075,38 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     /**
-     * Puts the opened bubbles in a column that runs from the main bubble towards the middle of the screen (up or down,
-     * whichever has more room). When the column is too short for all of them, they continue in more columns towards
-     * the middle of the screen.
+     * Puts the opened bubbles in a row that runs sideways from the main bubble towards the middle of the screen. When
+     * the row is too long for the screen, it wraps into more rows towards the middle of the screen, each with the same
+     * number of bubbles (give or take one), so the rows stay lined up with the main bubble's column.
      */
     private fun layoutMenu() {
         if (!::bubble.isInitialized || box.width <= 0 || menuItems.isEmpty()) return
         val size = bubble.layoutParams.width
         val m = Ui.dp(this, 12)
         val (cl, cr) = cutoutSides()
-        val down = bubble.y + size / 2f < box.height / 2f
-        val room = if (down) box.height - (bubble.y + size) - m else bubble.y - m
-        // All of them in one column if it fits, with the gaps squeezed down to 3 dp if needed; otherwise as many as fit
-        // and the rest in more columns. Every bubble keeps the same spacing.
-        var gap = Ui.dp(this, 8)
-        while (gap > Ui.dp(this, 3) && menuItems.size * (size + gap) > room) gap--
-        val step = size + gap
-        val perCol = (room / step).toInt().coerceAtLeast(1)
-        val dirX = if (bubble.x + size / 2f > box.width / 2f) -1 else 1
         val minX = (m + cl).toFloat()
         val maxX = maxOf(minX, (box.width - size - m - cr).toFloat())
-        menuItems.forEachIndexed { i, v ->
-            val col: Int
-            val slot: Int
-            if (i < perCol) { col = 0; slot = i + 1 } else { val r = i - perCol; col = 1 + r / (perCol + 1); slot = r % (perCol + 1) }
-            v.x = (bubble.x + col * step * dirX).coerceIn(minX, maxX)
-            v.y = (bubble.y + slot * step * (if (down) 1 else -1)).coerceIn(m.toFloat(), maxOf(m, box.height - size - m).toFloat())
+        val dirX = if (bubble.x + size / 2f > box.width / 2f) -1 else 1
+        val roomX = if (dirX < 0) bubble.x - minX else maxX - bubble.x
+        val down = bubble.y + size / 2f < box.height / 2f
+        val cells = menuItems.size + 1 // the main bubble counts as one
+        // One row if it fits, squeezing the gaps down to 4 dp if needed; otherwise equal rows.
+        var gap = Ui.dp(this, 8)
+        while (gap > Ui.dp(this, 4) && (cells - 1) * (size + gap) > roomX) gap--
+        val step = size + gap
+        val cap = (roomX / step).toInt() + 1
+        val rows = (cells + cap - 1) / cap
+        val base = cells / rows
+        val extra = cells % rows
+        var next = 0
+        for (r in 0 until rows) {
+            val count = base + if (r < extra) 1 else 0
+            for (j in (if (r == 0) 1 else 0) until count) {
+                if (next >= menuItems.size) break
+                val v = menuItems[next++]
+                v.x = (bubble.x + j * step * dirX).coerceIn(minX, maxX)
+                v.y = (bubble.y + r * step * (if (down) 1 else -1)).coerceIn(m.toFloat(), maxOf(m, box.height - size - m).toFloat())
+            }
         }
     }
 
@@ -1066,6 +1132,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun buildOverlay() {
+        buildFpsCounter()
         val sizeDp = AppSettings.floatDp(this)
         val size = Ui.dp(this, sizeDp)
         fun look() = Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
