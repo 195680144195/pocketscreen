@@ -285,14 +285,18 @@ object Vd {
      * in the last second, 0 when nothing new has been shown for two seconds, null when there are no times to read.
      */
     private fun fpsFromLatency(out: String): Int? {
-        val times = ArrayList<Long>()
+        // Three columns per frame: when the app wanted it shown, when it was shown, when it was ready.
+        val cols = Array(3) { ArrayList<Long>() }
         for (line in out.lineSequence()) {
             val f = line.trim().split(Regex("\\s+"))
             if (f.size < 3) continue // the first line is just the screen's refresh period
-            val t = f[1].toLongOrNull() ?: continue
-            if (t > 0L && t < Long.MAX_VALUE / 2) times.add(t) // a frame not shown yet carries a huge placeholder time
+            for (c in 0..2) {
+                val t = f[c].toLongOrNull() ?: continue
+                if (t > 0L && t < Long.MAX_VALUE / 2) cols[c].add(t) // a frame not shown yet carries a huge placeholder time
+            }
         }
-        if (times.size < 2) return null
+        // "Shown" is the most exact; if the system doesn't fill it in, "ready", then "wanted".
+        val times = intArrayOf(1, 2, 0).map { cols[it] }.firstOrNull { it.size >= 2 } ?: return null
         var newest = 0L
         for (t in times) if (t > newest) newest = t
         if (System.nanoTime() - newest > 2_000_000_000L) return 0
@@ -302,11 +306,20 @@ object Vd {
         return if (span <= 0L) null else Math.round((recent.size - 1) * 1e9 / span).toInt()
     }
 
+    // Newer Android prints each layer as "RequestedLayerState{<name>#<id> parentId=.. z=.. layerStack=..}"; older just the name.
+    // Only the name works as an argument of the frame-time command.
+    private val layerLineRe = Regex("^RequestedLayerState\\{(.*?#\\d+)(?= parentId=| relativeParentId=| mirrorId=| !handle| z=| layerStack=|\\}$)")
+    private fun layerNameOf(line: String): String {
+        val t = line.trim()
+        return layerLineRe.find(t)?.groupValues?.get(1) ?: t
+    }
+
     /** The layers that carry [pkg]'s picture, best guesses first: a game's SurfaceView, then its other buffer layers. */
     private fun layerNamesFor(pkg: String): List<String> {
         val out = exec("dumpsys SurfaceFlinger --list | grep -F \"$pkg\"")
         if (out.startsWith("ERR")) return emptyList()
-        val names = out.lines().map { it.trim() }.filter { it.isNotEmpty() && pkg in it }
+        val names = out.lines().map { layerNameOf(it) }.filter { it.isNotEmpty() && pkg in it }
+        if (names.isEmpty()) log("fps: $pkg: no layer in list: " + out.take(300).replace('\n', ' '))
         return (names.filter { "SurfaceView" in it } +
             names.filter { "SurfaceView" !in it && "(BLAST)" in it } +
             names.filter { "SurfaceView" !in it && "(BLAST)" !in it && '/' in it }).distinct().take(6)
