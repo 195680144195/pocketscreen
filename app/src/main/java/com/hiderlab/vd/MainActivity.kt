@@ -474,12 +474,12 @@ class MainActivity : Activity() {
         override fun run() {
             if (!statsRunning) return
             val pkgs = lastRows.map { it.pkg }.distinct()
-            if (!AppSettings.statsOn(applicationContext) || pkgs.isEmpty()) { statsRunning = false; return }
+            if (pkgs.isEmpty() || !AppSettings.statsOn(applicationContext, pkgs)) { statsRunning = false; return }
             if (!statsBusy) {
                 statsBusy = true
                 statsExec.execute {
                     try {
-                        statsCache = Vd.appStats(pkgs, AppSettings.showFps(applicationContext))
+                        statsCache = Vd.appStats(pkgs, pkgs.filter { AppSettings.showFps(applicationContext, it) })
                         runOnUiThread { applyStats() }
                     } catch (_: Throwable) {
                     } finally { statsBusy = false }
@@ -490,8 +490,8 @@ class MainActivity : Activity() {
     }
 
     private fun startStats() {
-        if (statsRunning || isFinishing || isDestroyed || !AppSettings.statsOn(applicationContext)) return
-        if (lastRows.isEmpty()) return
+        if (statsRunning || isFinishing || isDestroyed) return
+        if (lastRows.isEmpty() || !AppSettings.statsOn(applicationContext, lastRows.map { it.pkg })) return
         statsRunning = true
         tickHandler.post(statsLoop)
     }
@@ -712,7 +712,6 @@ class MainActivity : Activity() {
         tasksBox.removeAllViews()
         statPills.clear()
         val showStats = AppSettings.showStats(this)
-        val showFps = AppSettings.showFps(this)
         runningCount.text = list.map { it.pkg }.distinct().size.toString()
         val empty = disp.filter { d -> allRows.none { it.display.id == d.id } }
         if (list.isEmpty() && empty.isEmpty() && crashes.isEmpty() && stops.isEmpty()) {
@@ -767,6 +766,7 @@ class MainActivity : Activity() {
             Vd.sessionText(this, r.pkg)?.let { addPill("Running $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             Vd.remainingText(this, r.pkg)?.let { addPill(it, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            val showFps = AppSettings.showFps(this, r.pkg)
             if (showStats || showFps) {
                 // The pills are there from the start (with a dash) and are filled in place every second.
                 val mem = if (showStats) addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
@@ -1733,6 +1733,11 @@ class MainActivity : Activity() {
             section("Viewer", listOf(
                 settingsToggle("Open in full screen", "The display fills the screen; a floating bubble opens the controls.", AppSettings.fullscreen(this, pkg)) { AppSettings.setFullscreen(this, pkg, it) },
                 settingsToggle("Touch input", "Off makes the viewer view-only: touches on the display are ignored. The keyboard still works.", AppSettings.touchInput(this, pkg)) { AppSettings.setTouchInput(this, pkg, it) },
+                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing, on the app list and at the top of the viewer.", AppSettings.showFps(this, pkg)) {
+                    AppSettings.setShowFps(this, pkg, it)
+                    rerender()
+                    if (it) startStats()
+                },
                 settingsToggle("Macro", "Shows the macro button in the viewer. Turning it off also stops this app's running macro.", AppSettings.macroEnabled(this, pkg)) { on ->
                     AppSettings.setMacroEnabled(this, pkg, on)
                     if (!on) Thread {
@@ -1797,12 +1802,7 @@ class MainActivity : Activity() {
                 settingsToggle("Show memory and CPU", "On each running app. Turn off for faster refreshing.", AppSettings.showStats(this)) {
                     AppSettings.setShowStats(this, it)
                     // Shown or removed right away, not after the next refresh.
-                    if (AppSettings.statsOn(this)) startStats() else { stopStats(); statsCache = emptyMap() }
-                    rerender()
-                },
-                settingsToggle("Show FPS", "On each running app and at the top of the viewer: how many frames per second it is drawing. Off by default.", AppSettings.showFps(this)) {
-                    AppSettings.setShowFps(this, it)
-                    if (AppSettings.statsOn(this)) startStats() else { stopStats(); statsCache = emptyMap() }
+                    if (AppSettings.statsOn(this, lastRows.map { r -> r.pkg })) startStats() else { stopStats(); statsCache = emptyMap() }
                     rerender()
                 },
                 settingsToggle("Show taps", "Shows a small circle where you touch the viewer.", AppSettings.showTaps(this)) {

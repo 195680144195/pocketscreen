@@ -138,7 +138,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     subStatus = status
                     subDetail = detail
                     subErr = Vd.inputError.isNotEmpty()
-                    subStat = pk != null && AppSettings.statsOn(this@ViewerActivity)
+                    subStat = pk != null && (AppSettings.showStats(this@ViewerActivity) || pk.let { AppSettings.showFps(this@ViewerActivity, it) })
                     subReady = true
                     redrawSub()
                 }
@@ -157,11 +157,12 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private val statLoop = object : Runnable {
         override fun run() {
             val pk = pkgOnDisplay
-            if (pk != null && !statBusy) {
+            val fps = pk != null && AppSettings.showFps(this@ViewerActivity, pk)
+            if (pk != null && !statBusy && (fps || AppSettings.showStats(this@ViewerActivity))) {
                 statBusy = true
                 Thread {
                     try {
-                        val s = Vd.appStats(listOf(pk), AppSettings.showFps(this@ViewerActivity))[pk]
+                        val s = Vd.appStats(listOf(pk), if (fps) listOf(pk) else emptyList())[pk]
                         ui.post { statLast = s; applyStat() }
                     } catch (_: Throwable) {
                     } finally { statBusy = false }
@@ -228,7 +229,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
                 statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             }
-            if (AppSettings.showFps(this)) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            if (fpsOn()) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
         if (muted) add("Sound muted", warnFg, warnBg)
         if (!touchEnabled) add("Touch input off", warnFg, warnBg)
@@ -720,7 +721,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         if (::subRow.isInitialized) {
             ui.post(poll)
             ui.removeCallbacks(statLoop)
-            if (AppSettings.statsOn(this)) ui.post(statLoop)
+            ui.post(statLoop)
         }
         // Coming back after a long time away: attach the surface again if it is already valid (the
         // SurfaceView may not be recreated), and reconnect the service if the system dropped it.
@@ -767,7 +768,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         redrawSub()
     }
 
-    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled"
+    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled\n${fpsOn()}"
 
     /** Rebuilds the pills under the title, only when something they show has changed. */
     private fun redrawSub() {
@@ -812,7 +813,26 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val pk = pkgOnDisplay
         items.add(Ui.MenuItem(if (pk != null && AppSettings.macroEnabled(this, pk)) "Hide macro" else "Show macro") { toggleMacro() })
         items.add(Ui.MenuItem(if (showTaps) "Hide taps" else "Show taps") { toggleTaps() })
+        items.add(Ui.MenuItem(if (fpsOn()) "Hide FPS" else "Show FPS") { toggleFps() })
         Ui.menu(this, moreIcon, items)
+    }
+
+    private fun fpsOn(): Boolean { val pk = pkgOnDisplay; return pk != null && AppSettings.showFps(this, pk) }
+
+    /** Shows or hides the FPS pill right away. It is the same switch as App Settings > Show FPS, so it stays after the viewer closes. */
+    private fun toggleFps() {
+        val pk = pkgOnDisplay
+        if (pk == null) {
+            Ui.toast(this, "App not detected on this display yet")
+            return
+        }
+        val want = !AppSettings.showFps(this, pk)
+        AppSettings.setShowFps(this, pk, want)
+        subStat = AppSettings.showStats(this) || want
+        statLast = statLast?.copy(fps = null)
+        redrawSub()
+        ui.removeCallbacks(statLoop)
+        ui.post(statLoop)
     }
 
     /** Turns "Show taps" on or off right away. It is the same switch as in Settings. */

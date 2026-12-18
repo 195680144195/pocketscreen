@@ -269,13 +269,13 @@ object Vd {
     fun fpsText(s: Stat?) = s?.fps?.let { "$it FPS" } ?: "– FPS"
 
     /**
-     * Memory and CPU as above, plus each app's frames per second when [withFps]. The frame rates are read in parallel
+     * Memory and CPU as above, plus the frames per second of the apps in [fpsPkgs]. The frame rates are read in parallel
      * with memory and CPU and never hold them up for more than half a second (the last reading is used then).
      */
-    fun appStats(pkgs: List<String>, withFps: Boolean): Map<String, Stat> {
-        val jobs = if (withFps) pkgs.associateWith { p -> fpsPool.submit(java.util.concurrent.Callable<Int?> { fpsOf(p) }) } else emptyMap()
+    fun appStats(pkgs: List<String>, fpsPkgs: Collection<String>): Map<String, Stat> {
+        val jobs = fpsPkgs.associateWith { p -> fpsPool.submit(java.util.concurrent.Callable<Int?> { fpsOf(p) }) }
         val res = HashMap<String, Stat>(appStats(pkgs))
-        if (withFps) {
+        if (jobs.isNotEmpty()) {
             val deadline = System.nanoTime() + 500_000_000L
             for ((p, job) in jobs) {
                 val f: Int? = try {

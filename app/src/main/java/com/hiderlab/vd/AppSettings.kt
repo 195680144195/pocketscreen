@@ -6,7 +6,7 @@ import android.content.Context
 object AppSettings {
     private fun p(c: Context) = c.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    private val perApp = listOf("audio_focus", "auto_at", "auto_bat", "auto_min", "auto_temp", "back", "freeze_off", "fs", "hz", "kb", "macro", "touch")
+    private val perApp = listOf("audio_focus", "auto_at", "auto_bat", "auto_min", "auto_temp", "back", "fps", "freeze_off", "fs", "hz", "kb", "macro", "touch")
 
     /** Drops the settings saved for one app, for when it has been uninstalled. */
     fun forgetApp(c: Context, pkg: String) {
@@ -56,12 +56,12 @@ object AppSettings {
     fun autoStopAt(c: Context): Int = p(c).getInt("auto_at", 0)
     fun setAutoStopAt(c: Context, v: Int) { p(c).edit().putInt("auto_at", v).apply() }
 
-    /** Show each running app's frames per second. Off by default: reading it is a small system call every couple of seconds. */
-    fun showFps(c: Context): Boolean = p(c).getBoolean("show_fps", false)
-    fun setShowFps(c: Context, on: Boolean) { p(c).edit().putBoolean("show_fps", on).apply() }
+    /** Show one app's frames per second, on the app list and in the viewer. Off by default: reading it is a small system call every second. */
+    fun showFps(c: Context, pkg: String): Boolean = p(c).getBoolean("fps_$pkg", false)
+    fun setShowFps(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("fps_$pkg", on).apply() }
 
-    /** Memory/CPU and FPS share one refresh loop: it runs when either is on. */
-    fun statsOn(c: Context): Boolean = showStats(c) || showFps(c)
+    /** Memory/CPU and FPS share one refresh loop: it runs when memory and CPU are on or one of [pkgs] has FPS on. */
+    fun statsOn(c: Context, pkgs: Collection<String>): Boolean = showStats(c) || pkgs.any { showFps(c, it) }
 
     /** Show memory and CPU on each running app. On by default; turning it off makes refreshing faster. */
     fun showStats(c: Context): Boolean = p(c).getBoolean("show_stats", true)
