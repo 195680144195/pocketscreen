@@ -149,7 +149,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     subStatus = status
                     subDetail = detail
                     subErr = Vd.inputError.isNotEmpty()
-                    subStat = pk != null && AppSettings.showStats(this@ViewerActivity)
+                    subStat = pk != null && (AppSettings.showStats(this@ViewerActivity) || pk.let { AppSettings.showFps(this@ViewerActivity, it) })
                     subReady = true
                     redrawSub()
                 }
@@ -160,6 +160,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private var statMem: TextView? = null
     private var statCpu: TextView? = null
+    private var statFps: TextView? = null
     private var statLast: Vd.Stat? = null
     @Volatile private var statBusy = false
 
@@ -185,6 +186,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun applyStat() {
         statMem?.let { val t = Vd.memText(statLast); if (it.text.toString() != t) it.text = t }
         statCpu?.let { val t = Vd.cpuText(statLast); if (it.text.toString() != t) it.text = t }
+        statFps?.let { val t = Vd.fpsText(statLast); if (it.text.toString() != t) it.text = t }
         updateFpsCounter()
     }
 
@@ -219,6 +221,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         subRow.removeAllViews()
         statMem = null
         statCpu = null
+        statFps = null
         fun add(label: String, fg: Int, bg: Int): TextView {
             val t = Ui.pill(this, label, fg, bg, 11f)
             t.isSingleLine = true
@@ -238,6 +241,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
                 statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             }
+            if (fpsOn()) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
         if (muted) add("Sound muted", warnFg, warnBg)
         if (!touchEnabled) add("Touch input off", warnFg, warnBg)
@@ -778,7 +782,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         redrawSub()
     }
 
-    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled"
+    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled\n${fpsOn()}"
 
     /** Rebuilds the pills under the title, only when something they show has changed. */
     private fun redrawSub() {
@@ -824,7 +828,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         Ui.menu(this, moreIcon, items)
     }
 
-    // ---- the FPS counter: a small label that floats over the viewer and can be dragged anywhere (it never snaps) ----
+    // ---- the FPS counter in full screen (there is no top bar then): a small label that floats over the viewer and can be dragged anywhere (it never snaps) ----
 
     private lateinit var fpsView: TextView
     private var fpsDragging = false
@@ -867,7 +871,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     /** Shows the counter while this app has "Show FPS" on, with the latest reading. */
     private fun updateFpsCounter() {
         if (!::fpsView.isInitialized) return
-        val show = fpsOn()
+        val show = fpsOn() && fullscreen // at the top of the viewer when not in full screen
         fpsView.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) return
         val t = Vd.fpsText(statLast)
@@ -898,7 +902,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         val want = !AppSettings.showFps(this, pk)
         AppSettings.setShowFps(this, pk, want)
+        subStat = AppSettings.showStats(this) || want
         statLast = statLast?.copy(fps = null)
+        redrawSub()
         updateFpsCounter()
         ui.removeCallbacks(statLoop)
         ui.post(statLoop)
@@ -959,6 +965,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         barView.visibility = v
         updatePillsBar()
         bubble.visibility = if (on) View.VISIBLE else View.GONE
+        updateFpsCounter()
         rootView.requestApplyInsets()
         if (!on) { ui.removeCallbacks(fadeRun); bubble.animate().cancel(); closeMenuNow() }
         if (on) {

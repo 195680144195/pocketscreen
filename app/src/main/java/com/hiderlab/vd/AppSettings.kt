@@ -56,7 +56,7 @@ object AppSettings {
     fun autoStopAt(c: Context): Int = p(c).getInt("auto_at", 0)
     fun setAutoStopAt(c: Context, v: Int) { p(c).edit().putInt("auto_at", v).apply() }
 
-    /** Show one app's frames per second as a floating counter in the viewer. Off by default: reading it is a small system call every second. */
+    /** Show one app's frames per second in the viewer: a pill at the top, or a floating counter in full screen. Off by default: reading it is a small system call every second. */
     fun showFps(c: Context, pkg: String): Boolean = p(c).getBoolean("fps_$pkg", false)
     fun setShowFps(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("fps_$pkg", on).apply() }
 
