@@ -96,6 +96,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private lateinit var mFps: IconView
     private lateinit var mMute: IconView
     private lateinit var mTouch: IconView
+    private lateinit var mMacro: IconView
     private lateinit var mTaps: IconView
     private lateinit var mLock: IconView
     /** Closes the opened bubbles once they have been left alone for the time set in Settings. */
@@ -852,7 +853,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun makeMacroUi() {
-        macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) })
+        macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) }).also { it.onOpenChanged = { refreshMenu() } }
     }
 
     /** Opens or closes the macro panel (the macro button in the top bar and in the bubbles). */
@@ -987,18 +988,26 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     /** Makes each opened bubble show the current state: slashed when off, the closed padlock when locked, and so on. */
     private fun refreshMenu() {
-        if (menuItems.isEmpty()) return
+        if (menuItems.size < 7) return // not all built yet
+        // Highlighted in the app's green while on, white while off.
+        val on = Ui.ACCENT
+        val off = Color.WHITE
         val fps = fpsOn()
-        mFps.slashed = !fps
+        mFps.tint = if (fps) on else off
         mFps.contentDescription = if (fps) "Hide FPS" else "Show FPS"
         mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
+        mMute.tint = if (muted) on else off
         mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
-        mTouch.slashed = !touchEnabled
+        mTouch.tint = if (touchEnabled) on else off
         mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
-        mTaps.slashed = !showTaps
+        mTaps.tint = if (showTaps) on else off
         mTaps.contentDescription = if (showTaps) "Hide taps" else "Show taps"
         mLock.setKind(if (uiLocked) IconView.LOCK else IconView.UNLOCK)
+        mLock.tint = if (uiLocked) on else off
         mLock.contentDescription = if (uiLocked) "Unlock bubble" else "Lock bubble"
+        val macroOpen = macroUi?.isOpen() == true
+        mMacro.tint = if (macroOpen) on else off
+        mMacro.contentDescription = if (macroOpen) "Close the macro panel" else "Macro"
     }
 
     /**
@@ -1123,7 +1132,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         mFps = item(IconView.FPS, "Show FPS") { toggleFps() }
         mMute = item(IconView.VOLUME, "Mute audio") { toggleMute() }
         mTouch = item(IconView.TOUCH, "Touch input") { toggleTouch() }
-        item(IconView.MACRO, "Macro") { setMenu(false); openMacro() }
+        mMacro = item(IconView.MACRO, "Macro") { openMacro() }
         mTaps = item(IconView.TAPS, "Show taps") { toggleTaps() }
         mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (fullscreen) placeBubble() }

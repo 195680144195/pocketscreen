@@ -356,7 +356,18 @@ class MacroUi(
     /** For the viewer's macro button: opens the panel, or closes it (asking about unsaved changes first). */
     fun toggle() { if (open) unsavedPrompt { setOpen(false) } else setOpen(true) }
 
+    fun isOpen(): Boolean = open
+
+    /** Called whenever the panel opens or closes, so the viewer's macro bubble can show it. */
+    var onOpenChanged: (() -> Unit)? = null
+
     private fun setOpen(on: Boolean) {
+        val was = open
+        setOpenInner(on)
+        if (open != was) onOpenChanged?.invoke()
+    }
+
+    private fun setOpenInner(on: Boolean) {
         if (on) {
             if (!ensureLoaded()) return
             open = true
