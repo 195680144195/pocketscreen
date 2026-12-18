@@ -654,12 +654,14 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
             p.style = Paint.Style.FILL
             for (dx in floatArrayOf(-3.9f, 3.9f)) for (dy in floatArrayOf(-3.9f, 3.9f)) c.drawCircle(cx + dx * u, cy + dy * u, 2.3f * u, p)
         } else if (kind == FPS) {
+            // A gauge: an open dial with a needle.
             val u = minOf(width, height) / 48f * 1.1f
+            fun gx(x: Float) = cx + (x - 12f) * u
+            fun gy(y: Float) = cy + (y - 12f) * u
+            c.drawArc(RectF(gx(3.5f), gy(5.5f), gx(20.5f), gy(22.5f)), 150f, 240f, false, p)
+            c.drawLine(gx(12f), gy(14f), gx(16.2f), gy(9.6f), p)
             p.style = Paint.Style.FILL
-            p.textAlign = Paint.Align.CENTER
-            p.typeface = android.graphics.Typeface.DEFAULT_BOLD
-            p.textSize = 8.4f * u
-            c.drawText("FPS", cx, cy + 3.0f * u, p)
+            c.drawCircle(gx(12f), gy(14f), 1.5f * u, p)
         } else if (kind == TOUCH) {
             // A pointer arrow.
             val u = minOf(width, height) / 48f * 1.1f

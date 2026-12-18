@@ -1119,13 +1119,13 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             menuItems.add(v)
             return v
         }
+        item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
         mFps = item(IconView.FPS, "Show FPS") { toggleFps() }
         mMute = item(IconView.VOLUME, "Mute audio") { toggleMute() }
         mTouch = item(IconView.TOUCH, "Touch input") { toggleTouch() }
         item(IconView.MACRO, "Macro") { setMenu(false); openMacro() }
         mTaps = item(IconView.TAPS, "Show taps") { toggleTaps() }
         mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }
-        item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (fullscreen) placeBubble() }
     }
 
