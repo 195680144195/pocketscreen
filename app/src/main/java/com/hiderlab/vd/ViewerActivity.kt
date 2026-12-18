@@ -1000,7 +1000,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         style(mFps, fps)
         mFps.contentDescription = if (fps) "Hide FPS" else "Show FPS"
         mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
-        style(mMute, muted)
+        style(mMute, !muted) // sound on is the active state
         mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
         style(mTouch, touchEnabled)
         mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
