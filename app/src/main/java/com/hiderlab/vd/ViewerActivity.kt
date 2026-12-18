@@ -138,7 +138,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     subStatus = status
                     subDetail = detail
                     subErr = Vd.inputError.isNotEmpty()
-                    subStat = pk != null && AppSettings.showStats(this@ViewerActivity)
+                    subStat = pk != null && AppSettings.statsOn(this@ViewerActivity)
                     subReady = true
                     redrawSub()
                 }
@@ -149,6 +149,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     private var statMem: TextView? = null
     private var statCpu: TextView? = null
+    private var statFps: TextView? = null
     private var statLast: Vd.Stat? = null
     @Volatile private var statBusy = false
 
@@ -160,7 +161,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 statBusy = true
                 Thread {
                     try {
-                        val s = Vd.appStats(listOf(pk))[pk]
+                        val s = Vd.appStats(listOf(pk), AppSettings.showFps(this@ViewerActivity))[pk]
                         ui.post { statLast = s; applyStat() }
                     } catch (_: Throwable) {
                     } finally { statBusy = false }
@@ -171,12 +172,9 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun applyStat() {
-        val m = statMem ?: return
-        val c = statCpu ?: return
-        val mt = Vd.memText(statLast)
-        val ct = Vd.cpuText(statLast)
-        if (m.text.toString() != mt) m.text = mt
-        if (c.text.toString() != ct) c.text = ct
+        statMem?.let { val t = Vd.memText(statLast); if (it.text.toString() != t) it.text = t }
+        statCpu?.let { val t = Vd.cpuText(statLast); if (it.text.toString() != t) it.text = t }
+        statFps?.let { val t = Vd.fpsText(statLast); if (it.text.toString() != t) it.text = t }
     }
 
     /** In portrait the pills sit in a row of their own across the whole screen and wrap onto more lines when needed; in landscape they stay under the title. */
@@ -210,6 +208,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         subRow.removeAllViews()
         statMem = null
         statCpu = null
+        statFps = null
         fun add(label: String, fg: Int, bg: Int): TextView {
             val t = Ui.pill(this, label, fg, bg, 11f)
             t.isSingleLine = true
@@ -225,8 +224,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         if (status.isNotEmpty()) add(status, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         if (stats) {
-            statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-            statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            if (AppSettings.showStats(this)) {
+                statMem = add(Vd.memText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+                statCpu = add(Vd.cpuText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            }
+            if (AppSettings.showFps(this)) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
         if (muted) add("Sound muted", warnFg, warnBg)
         if (!touchEnabled) add("Touch input off", warnFg, warnBg)
@@ -718,7 +720,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         if (::subRow.isInitialized) {
             ui.post(poll)
             ui.removeCallbacks(statLoop)
-            if (AppSettings.showStats(this)) ui.post(statLoop)
+            if (AppSettings.statsOn(this)) ui.post(statLoop)
         }
         // Coming back after a long time away: attach the surface again if it is already valid (the
         // SurfaceView may not be recreated), and reconnect the service if the system dropped it.

@@ -421,9 +421,7 @@ class VdService : IVdService.Stub() {
      * the system's own record of the app, because an app may name its process differently from its package.
      */
     override fun tasksOn(displayId: Int): String = try {
-        val p = ProcessBuilder("sh", "-c", "dumpsys activity activities").redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        p.waitFor()
+        val out = activityDump()
         val dispRe = Regex("^Display #(\\d+)")
         val stdRe = Regex("^\\s*\\* Task\\{\\w+ #(\\d+) type=standard A=\\d+:([\\w.]+)")
         val anyTaskRe = Regex("^\\s*\\* Task\\{")
@@ -466,6 +464,27 @@ class VdService : IVdService.Stub() {
         }.joinToString("\n") { "${it.id}|${it.pkg}|${it.procs[it.pkg] ?: ""}" }
     } catch (t: Throwable) {
         "ERR: $t"
+    }
+
+    private val dumpLock = Any()
+    private var dumpAt = 0L
+    private var dumpOut = ""
+
+    /**
+     * The system's activity dump, shared: looking at several displays, or the app list, the notification and the viewer
+     * asking at about the same moment, cost one dump instead of one each. A dump younger than a quarter of a second is
+     * reused; anything that waits for a change (an app starting or stopping) asks more slowly than that, so it always
+     * gets a fresh one.
+     */
+    private fun activityDump(): String = synchronized(dumpLock) {
+        val now = System.nanoTime() / 1_000_000L
+        if (dumpOut.isNotEmpty() && now - dumpAt < 250L) return dumpOut
+        val p = ProcessBuilder("sh", "-c", "dumpsys activity activities").redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        dumpOut = out
+        dumpAt = System.nanoTime() / 1_000_000L
+        out
     }
 
     private fun run(cmd: String): String = try {

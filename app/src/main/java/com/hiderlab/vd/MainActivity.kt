@@ -465,7 +465,8 @@ class MainActivity : Activity() {
 
     // ---- memory and CPU pills: refreshed once a second while this screen is open, written into the pills in place ----
 
-    private val statPills = ArrayList<Triple<String, TextView, TextView>>()
+    private class StatPill(val pkg: String, val mem: TextView?, val cpu: TextView?, val fps: TextView?)
+    private val statPills = ArrayList<StatPill>()
     private var statsRunning = false
     @Volatile private var statsBusy = false
     private val statsExec = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -473,12 +474,12 @@ class MainActivity : Activity() {
         override fun run() {
             if (!statsRunning) return
             val pkgs = lastRows.map { it.pkg }.distinct()
-            if (!AppSettings.showStats(applicationContext) || pkgs.isEmpty()) { statsRunning = false; return }
+            if (!AppSettings.statsOn(applicationContext) || pkgs.isEmpty()) { statsRunning = false; return }
             if (!statsBusy) {
                 statsBusy = true
                 statsExec.execute {
                     try {
-                        statsCache = Vd.appStats(pkgs)
+                        statsCache = Vd.appStats(pkgs, AppSettings.showFps(applicationContext))
                         runOnUiThread { applyStats() }
                     } catch (_: Throwable) {
                     } finally { statsBusy = false }
@@ -489,7 +490,7 @@ class MainActivity : Activity() {
     }
 
     private fun startStats() {
-        if (statsRunning || isFinishing || isDestroyed || !AppSettings.showStats(applicationContext)) return
+        if (statsRunning || isFinishing || isDestroyed || !AppSettings.statsOn(applicationContext)) return
         if (lastRows.isEmpty()) return
         statsRunning = true
         tickHandler.post(statsLoop)
@@ -504,12 +505,11 @@ class MainActivity : Activity() {
     private fun cpuText(s: Vd.Stat?) = Vd.cpuText(s)
 
     private fun applyStats() {
-        for ((pkg, mem, cpu) in statPills) {
-            val s = statsCache[pkg]
-            val m = memText(s)
-            val c = cpuText(s)
-            if (mem.text.toString() != m) mem.text = m
-            if (cpu.text.toString() != c) cpu.text = c
+        for (sp in statPills) {
+            val s = statsCache[sp.pkg]
+            sp.mem?.let { val t = memText(s); if (it.text.toString() != t) it.text = t }
+            sp.cpu?.let { val t = cpuText(s); if (it.text.toString() != t) it.text = t }
+            sp.fps?.let { val t = Vd.fpsText(s); if (it.text.toString() != t) it.text = t }
         }
     }
 
@@ -712,6 +712,7 @@ class MainActivity : Activity() {
         tasksBox.removeAllViews()
         statPills.clear()
         val showStats = AppSettings.showStats(this)
+        val showFps = AppSettings.showFps(this)
         runningCount.text = list.map { it.pkg }.distinct().size.toString()
         val empty = disp.filter { d -> allRows.none { it.display.id == d.id } }
         if (list.isEmpty() && empty.isEmpty() && crashes.isEmpty() && stops.isEmpty()) {
@@ -766,11 +767,12 @@ class MainActivity : Activity() {
             Vd.sessionText(this, r.pkg)?.let { addPill("Running $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             Vd.remainingText(this, r.pkg)?.let { addPill(it, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-            if (showStats) {
-                // Both pills are there from the start (with a dash) and are filled in place every second.
-                val mem = addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-                val cpu = addPill(cpuText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
-                statPills.add(Triple(r.pkg, mem, cpu))
+            if (showStats || showFps) {
+                // The pills are there from the start (with a dash) and are filled in place every second.
+                val mem = if (showStats) addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
+                val cpu = if (showStats) addPill(cpuText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
+                val fps = if (showFps) addPill(Vd.fpsText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) else null
+                statPills.add(StatPill(r.pkg, mem, cpu, fps))
             }
             val cp = LinearLayout.LayoutParams(0, -2, 1f)
             cp.leftMargin = dp(14)
@@ -1795,7 +1797,12 @@ class MainActivity : Activity() {
                 settingsToggle("Show memory and CPU", "On each running app. Turn off for faster refreshing.", AppSettings.showStats(this)) {
                     AppSettings.setShowStats(this, it)
                     // Shown or removed right away, not after the next refresh.
-                    if (it) startStats() else { stopStats(); statsCache = emptyMap() }
+                    if (AppSettings.statsOn(this)) startStats() else { stopStats(); statsCache = emptyMap() }
+                    rerender()
+                },
+                settingsToggle("Show FPS", "On each running app and at the top of the viewer: how many frames per second it is drawing. Off by default.", AppSettings.showFps(this)) {
+                    AppSettings.setShowFps(this, it)
+                    if (AppSettings.statsOn(this)) startStats() else { stopStats(); statsCache = emptyMap() }
                     rerender()
                 },
                 settingsToggle("Show taps", "Shows a small circle where you touch the viewer.", AppSettings.showTaps(this)) {

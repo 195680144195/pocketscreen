@@ -56,6 +56,13 @@ object AppSettings {
     fun autoStopAt(c: Context): Int = p(c).getInt("auto_at", 0)
     fun setAutoStopAt(c: Context, v: Int) { p(c).edit().putInt("auto_at", v).apply() }
 
+    /** Show each running app's frames per second. Off by default: reading it is a small system call every couple of seconds. */
+    fun showFps(c: Context): Boolean = p(c).getBoolean("show_fps", false)
+    fun setShowFps(c: Context, on: Boolean) { p(c).edit().putBoolean("show_fps", on).apply() }
+
+    /** Memory/CPU and FPS share one refresh loop: it runs when either is on. */
+    fun statsOn(c: Context): Boolean = showStats(c) || showFps(c)
+
     /** Show memory and CPU on each running app. On by default; turning it off makes refreshing faster. */
     fun showStats(c: Context): Boolean = p(c).getBoolean("show_stats", true)
     fun setShowStats(c: Context, on: Boolean) { p(c).edit().putBoolean("show_stats", on).apply() }
