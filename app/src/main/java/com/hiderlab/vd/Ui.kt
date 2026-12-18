@@ -502,10 +502,22 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
         const val MUTED = 8
         const val FULLSCREEN = 9
         const val EXIT_FULLSCREEN = 10
+        const val CLOSE = 11
+        const val BUBBLE = 12
+        const val FPS = 13
+        const val TOUCH = 14
+        const val TAPS = 15
+        const val LOCK = 16
+        const val UNLOCK = 17
+        const val MACRO = 18
     }
 
     var tint: Int = Ui.TEXT
         set(v) { field = v; invalidate() }
+
+    /** A diagonal line across the icon: the thing it stands for is switched off. */
+    var slashed: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /** Small dot in the corner, used to flag unread log output. */
     var badge: Boolean = false
@@ -531,6 +543,19 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
 
     override fun onDraw(c: Canvas) {
         drawIcon(c)
+        if (slashed) {
+            val sl = minOf(width, height) * 0.27f
+            val cx = width / 2f
+            val cy = height / 2f
+            val w = p.strokeWidth
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = w * 3.2f
+            p.color = Color.rgb(20, 24, 30)
+            c.drawLine(cx - sl, cy - sl, cx + sl, cy + sl, p)
+            p.strokeWidth = w
+            p.color = tint
+            c.drawLine(cx - sl, cy - sl, cx + sl, cy + sl, p)
+        }
         if (badge) {
             p.style = Paint.Style.FILL
             p.color = Ui.ACCENT
@@ -619,6 +644,66 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
             gear.close()
             c.drawPath(gear, p)
             c.drawCircle(cx, cy, 3.2f * u, p)
+        } else if (kind == CLOSE) {
+            val sl = minOf(width, height) / 48f * 1.1f * 5f
+            c.drawLine(cx - sl, cy - sl, cx + sl, cy + sl, p)
+            c.drawLine(cx + sl, cy - sl, cx - sl, cy + sl, p)
+        } else if (kind == BUBBLE) {
+            // Four dots in a square: the bubble that opens the others.
+            val u = minOf(width, height) / 48f * 1.1f
+            p.style = Paint.Style.FILL
+            for (dx in floatArrayOf(-3.9f, 3.9f)) for (dy in floatArrayOf(-3.9f, 3.9f)) c.drawCircle(cx + dx * u, cy + dy * u, 2.3f * u, p)
+        } else if (kind == FPS) {
+            val u = minOf(width, height) / 48f * 1.1f
+            p.style = Paint.Style.FILL
+            p.textAlign = Paint.Align.CENTER
+            p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            p.textSize = 8.4f * u
+            c.drawText("FPS", cx, cy + 3.0f * u, p)
+        } else if (kind == TOUCH) {
+            // A pointer arrow.
+            val u = minOf(width, height) / 48f * 1.1f
+            fun gx(x: Float) = cx + (x - 12.75f) * u
+            fun gy(y: Float) = cy + (y - 12.25f) * u
+            val path = Path()
+            path.moveTo(gx(7f), gy(4f)); path.lineTo(gx(7f), gy(18.5f)); path.lineTo(gx(10.8f), gy(15f))
+            path.lineTo(gx(13.4f), gy(20.5f)); path.lineTo(gx(15.8f), gy(19.4f)); path.lineTo(gx(13.2f), gy(14f))
+            path.lineTo(gx(18.5f), gy(14f)); path.close()
+            c.drawPath(path, p)
+        } else if (kind == TAPS) {
+            // A dot inside a ring: where a finger touches.
+            val u = minOf(width, height) / 48f * 1.1f
+            p.style = Paint.Style.FILL
+            c.drawCircle(cx, cy, 2.1f * u, p)
+            p.style = Paint.Style.STROKE
+            c.drawCircle(cx, cy, 6.6f * u, p)
+        } else if (kind == LOCK || kind == UNLOCK) {
+            val u = minOf(width, height) / 48f * 1.1f
+            fun gx(x: Float) = cx + (x - 12f) * u
+            fun gy(y: Float) = cy + (y - 12f) * u
+            c.drawRoundRect(RectF(gx(6.5f), gy(11f), gx(17.5f), gy(19.5f)), 2f * u, 2f * u, p)
+            val sh = Path()
+            if (kind == LOCK) {
+                sh.moveTo(gx(9f), gy(11f)); sh.lineTo(gx(9f), gy(8.5f))
+                sh.arcTo(RectF(gx(9f), gy(5.5f), gx(15f), gy(11.5f)), 180f, 180f)
+                sh.lineTo(gx(15f), gy(11f))
+            } else {
+                sh.moveTo(gx(9f), gy(11f)); sh.lineTo(gx(9f), gy(7.5f))
+                sh.arcTo(RectF(gx(9f), gy(4.5f), gx(15f), gy(10.5f)), 180f, 180f)
+                sh.lineTo(gx(15f), gy(8f))
+            }
+            c.drawPath(sh, p)
+        } else if (kind == MACRO) {
+            // A list: a dot and a line, three times.
+            val u = minOf(width, height) / 48f * 1.1f
+            fun gx(x: Float) = cx + (x - 12f) * u
+            fun gy(y: Float) = cy + (y - 12f) * u
+            for (y in floatArrayOf(7f, 12f, 17f)) {
+                p.style = Paint.Style.FILL
+                c.drawCircle(gx(5.5f), gy(y), 1.4f * u, p)
+                p.style = Paint.Style.STROKE
+                c.drawLine(gx(9.5f), gy(y), gx(19f), gy(y), p)
+            }
         } else if (kind == VOLUME || kind == MUTED) {
             // Speaker + waves (or X). The speaker is heavy on the left and the waves are light, so each is nudged
             // right a little to look centred; the nudges are close enough that the icon doesn't visibly jump.

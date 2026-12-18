@@ -246,16 +246,6 @@ class MacroUi(
 
     private fun build() {
         lines = SwipeLines().also { it.visibility = View.GONE; box.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        val chipDp = AppSettings.floatDp(act)
-        val chip = IconButton(act, GlyphView.LIST, chipDp, chipDp / 2, "Macro")
-        chip.layoutParams = FrameLayout.LayoutParams(dp(chipDp), dp(chipDp), Gravity.TOP or Gravity.START)
-        chip.background = Ui.shape(Color.argb(190, 20, 24, 30), Ui.dpf(act, 14f * chipDp / 44f), Color.argb(90, 255, 255, 255), 1)
-        chip.alpha = AppSettings.macroOpacity(act) / 100f
-        box.addView(chip)
-        draggable(chip, chip, "chip") { setOpen(true) }
-        chip.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place(chip, "chip", 0f, 0f) }
-        chipView = chip
-
         macroChip = tv("", 13f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER_VERTICAL
             setSingleLine(true)
@@ -331,12 +321,9 @@ class MacroUi(
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             fitChip()
             relayout()
-            place(chip, "chip", 0f, 0f)
             place(panel, "panel", 0.5f, 1f)
         }
     }
-
-    private lateinit var chipView: View
 
     /** On a narrow window, shrinks the macro name (it ends in "…") so the button row never needs more than the screen. */
     private fun fitChip() {
@@ -366,11 +353,8 @@ class MacroUi(
     /** True while a macro is counting down, recording or playing: the button can't be hidden then. */
     fun busy(): Boolean = locked()
 
-    /** For "Hide macro" in the viewer's menu: the button (and the panel, if it is open) go away, and come back with true. */
-    fun setShown(show: Boolean) {
-        if (show) { if (!open) chipView.visibility = View.VISIBLE }
-        else { if (open) setOpen(false); chipView.visibility = View.GONE }
-    }
+    /** For the viewer's macro button: opens the panel, or closes it (asking about unsaved changes first). */
+    fun toggle() { if (open) unsavedPrompt { setOpen(false) } else setOpen(true) }
 
     private fun setOpen(on: Boolean) {
         if (on) {
@@ -378,7 +362,6 @@ class MacroUi(
             open = true
             editMode = false
             selected = -1
-            chipView.visibility = View.GONE
             panel.visibility = View.VISIBLE
             applyHide()
             restyle()
@@ -391,11 +374,9 @@ class MacroUi(
             open = false
             editMode = false
             panel.visibility = View.GONE
-            chipView.visibility = View.VISIBLE
             for (m in markers) m.visibility = View.GONE
             for (g in ghosts) g.visibility = View.GONE
             syncEnds()
-            hole(chipView)
         }
     }
 

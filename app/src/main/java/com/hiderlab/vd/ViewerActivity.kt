@@ -90,10 +90,20 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var bubbleFy = 0.25f
     private var bubbleDragging = false
     private var bubbleLand: Boolean? = null
+    private var bubbleFx = -1f // how far across the screen the bubble rests when it isn't snapped to an edge; -1 = not placed freely yet
+    private var menuOpen = false
+    private val menuItems = ArrayList<IconView>()
+    private lateinit var mFps: IconView
+    private lateinit var mMute: IconView
+    private lateinit var mTouch: IconView
+    private lateinit var mTaps: IconView
+    private lateinit var mLock: IconView
+    /** Closes the opened bubbles once they have been left alone for the time set in Settings. */
+    private val collapseRun = Runnable { setMenu(false) }
 
     /** Fades the exit bubble once it has been left alone for the time set in Settings. */
     private val fadeRun = Runnable {
-        if (!fullscreen || !::bubble.isInitialized) return@Runnable
+        if (!fullscreen || menuOpen || !::bubble.isInitialized) return@Runnable
         val faded = minOf(AppSettings.exitFadedOpacity(this), AppSettings.exitOpacity(this))
         bubble.animate().alpha(faded / 100f).setDuration(400).start()
     }
@@ -337,6 +347,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
         kbIcon = boxed(IconView.KEYBOARD, "Toggle keyboard") { toggleKeyboard() }
         addBtn(kbIcon)
+
+        addBtn(boxed(IconView.MACRO, "Macro") { openMacro() })
 
         moreIcon = boxed(IconView.MORE, "More") { showBarMenu() }
         addBtn(moreIcon)
@@ -783,8 +795,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun toggleLock() {
         uiLocked = !uiLocked
         AppSettings.setUiLocked(this, uiLocked)
-        macroUi?.locked = uiLocked
-        Ui.toast(this, if (uiLocked) "Floating buttons locked in place" else "Floating buttons unlocked")
+        Ui.toast(this, if (uiLocked) "Bubble locked in place" else "Bubble unlocked")
     }
 
     private fun showTouch(on: Boolean) {
@@ -809,9 +820,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val items = ArrayList<Ui.MenuItem>()
         items.add(Ui.MenuItem(if (muted) "Unmute audio" else "Mute audio") { toggleMute() })
         items.add(Ui.MenuItem(if (touchEnabled) "Turn off touch input" else "Turn on touch input") { toggleTouch() })
-        items.add(Ui.MenuItem(if (uiLocked) "Unlock floating buttons" else "Lock floating buttons") { toggleLock() })
-        val pk = pkgOnDisplay
-        items.add(Ui.MenuItem(if (pk != null && AppSettings.macroEnabled(this, pk)) "Hide macro" else "Show macro") { toggleMacro() })
+        items.add(Ui.MenuItem(if (uiLocked) "Unlock bubble" else "Lock bubble") { toggleLock() })
         items.add(Ui.MenuItem(if (showTaps) "Hide taps" else "Show taps") { toggleTaps() })
         items.add(Ui.MenuItem(if (fpsOn()) "Hide FPS" else "Show FPS") { toggleFps() })
         Ui.menu(this, moreIcon, items)
@@ -843,25 +852,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun makeMacroUi() {
-        macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) }).also { it.locked = uiLocked }
+        macroUi = MacroUi(this, box, sv, { pkgOnDisplay }, { displayId }, { if (upright) Triple(pw, ph, 0) else Triple(dw, dh, rot) })
     }
 
-    /** Hides or shows the macro button. It is the same switch as App Settings > Macro, so it stays after the viewer closes. */
-    private fun toggleMacro() {
-        val pk = pkgOnDisplay
-        if (pk == null) {
-            Ui.toast(this, "App not detected on this display yet")
-            return
-        }
-        val want = !AppSettings.macroEnabled(this, pk)
+    /** Opens or closes the macro panel (the macro button in the top bar and in the bubbles). */
+    private fun openMacro() {
         val mu = macroUi
-        if (!want && mu != null) {
-            if (mu.busy()) { Ui.toast(this, "Stop the macro first"); return }
-            if (mu.confirmLeave { toggleMacro() }) return // unsaved changes: asked about first, then it comes back here
-            mu.setShown(false)
-        }
-        AppSettings.setMacroEnabled(this, pk, want)
-        if (want) { if (mu != null) mu.setShown(true) else makeMacroUi() }
+        if (mu == null) { Ui.toast(this, "App not detected on this display yet"); return }
+        mu.toggle()
     }
 
     private fun toggleMute() {
@@ -880,8 +878,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         pkgOnDisplay = pkg
         showMuted(Vd.isMuted(this, pkg))
         showTouch(AppSettings.touchInput(this, pkg))
-        // The macro controls exist only for apps that have Macro switched on in their settings.
-        if (macroUi == null && AppSettings.macroEnabled(this, pkg)) makeMacroUi()
+        if (macroUi == null) makeMacroUi()
         if (!fsDecided) {
             fsDecided = true
             if (AppSettings.fullscreen(this, pkg)) setFullscreen(true)
@@ -902,14 +899,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         updatePillsBar()
         bubble.visibility = if (on) View.VISIBLE else View.GONE
         rootView.requestApplyInsets()
-        if (!on) { ui.removeCallbacks(fadeRun); bubble.animate().cancel() }
+        if (!on) { ui.removeCallbacks(fadeRun); bubble.animate().cancel(); closeMenuNow() }
         if (on) {
             ui.post { placeBubble() }
             wakeBubble()
             val c = getSharedPreferences("hints", MODE_PRIVATE)
             if (!c.getBoolean("fs_hint", false)) {
                 c.edit().putBoolean("fs_hint", true).apply()
-                Ui.toast(this, "Tap the bubble for the controls and to leave full screen.", long = true)
+                Ui.toast(this, "Tap the bubble for the controls.", long = true)
             }
         }
     }
@@ -917,9 +914,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun onBubbleOrPanel(x: Float, y: Float): Boolean {
         if (!fullscreen) return false
         val r = Rect()
-        if (!bubble.getGlobalVisibleRect(r)) return false
-        r.inset(-Ui.dp(this, 12), -Ui.dp(this, 12))
-        return r.contains(x.toInt(), y.toInt())
+        val pad = Ui.dp(this, 12)
+        val views: List<View> = if (menuOpen) listOf<View>(bubble) + menuItems else listOf<View>(bubble)
+        for (v in views) {
+            if (!v.getGlobalVisibleRect(r)) continue
+            r.inset(-pad, -pad)
+            if (r.contains(x.toInt(), y.toInt())) return true
+        }
+        return false
     }
 
     /** Width of the camera cutout on the left and right of the window. The bubble stays out of it: the system doesn't draw views there. */
@@ -929,14 +931,101 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         return c.safeInsetLeft to c.safeInsetRight
     }
 
-    /** Brings the bubble back to its normal opacity and, unless a finger is on it, starts the countdown to fade it again. */
+    /**
+     * Brings the bubble back to its normal opacity and, unless a finger is on it, starts the countdown: to fade it when
+     * the bubbles are closed, to close them when they are open (an opened bubble never fades).
+     */
     private fun wakeBubble(held: Boolean = false) {
         if (!::bubble.isInitialized) return
         ui.removeCallbacks(fadeRun)
+        ui.removeCallbacks(collapseRun)
         bubble.animate().cancel()
         bubble.alpha = AppSettings.exitOpacity(this) / 100f
-        val secs = AppSettings.exitFadeSecs(this)
-        if (fullscreen && !held && secs > 0) ui.postDelayed(fadeRun, secs * 1000L)
+        if (!fullscreen || held) return
+        if (menuOpen) {
+            val cs = AppSettings.bubbleCollapseSecs(this)
+            if (cs > 0) ui.postDelayed(collapseRun, cs * 1000L)
+        } else {
+            val secs = AppSettings.exitFadeSecs(this)
+            if (secs > 0) ui.postDelayed(fadeRun, secs * 1000L)
+        }
+    }
+
+    /** Opens or closes the bubbles around the main one. The main bubble turns into an X while they are open. */
+    private fun setMenu(open: Boolean) {
+        if (open == menuOpen || !::bubble.isInitialized || menuItems.isEmpty()) return
+        if (open && !fullscreen) return
+        menuOpen = open
+        bubble.setKind(if (open) IconView.CLOSE else IconView.BUBBLE)
+        bubble.contentDescription = if (open) "Close the bubbles" else "Full screen controls"
+        val a = AppSettings.exitOpacity(this) / 100f
+        if (open) {
+            refreshMenu()
+            layoutMenu()
+            for (v in menuItems) {
+                v.animate().cancel()
+                v.visibility = View.VISIBLE
+                v.alpha = 0f; v.scaleX = 0.5f; v.scaleY = 0.5f
+                v.animate().alpha(a).scaleX(1f).scaleY(1f).setDuration(150).start()
+            }
+        } else {
+            for (v in menuItems) {
+                v.animate().cancel()
+                v.animate().alpha(0f).scaleX(0.5f).scaleY(0.5f).setDuration(120).withEndAction { if (!menuOpen) v.visibility = View.GONE }.start()
+            }
+        }
+        wakeBubble()
+    }
+
+    /** Closes the opened bubbles at once, without the animation (when leaving full screen). */
+    private fun closeMenuNow() {
+        menuOpen = false
+        ui.removeCallbacks(collapseRun)
+        if (::bubble.isInitialized) { bubble.setKind(IconView.BUBBLE); bubble.contentDescription = "Full screen controls" }
+        for (v in menuItems) { v.animate().cancel(); v.visibility = View.GONE }
+    }
+
+    /** Makes each opened bubble show the current state: slashed when off, the closed padlock when locked, and so on. */
+    private fun refreshMenu() {
+        if (menuItems.isEmpty()) return
+        val fps = fpsOn()
+        mFps.slashed = !fps
+        mFps.contentDescription = if (fps) "Hide FPS" else "Show FPS"
+        mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
+        mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
+        mTouch.slashed = !touchEnabled
+        mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
+        mTaps.slashed = !showTaps
+        mTaps.contentDescription = if (showTaps) "Hide taps" else "Show taps"
+        mLock.setKind(if (uiLocked) IconView.LOCK else IconView.UNLOCK)
+        mLock.contentDescription = if (uiLocked) "Unlock bubble" else "Lock bubble"
+    }
+
+    /**
+     * Puts the opened bubbles in a column that runs from the main bubble towards the middle of the screen (up or down,
+     * whichever has more room). When the column is too short for all of them, they continue in more columns towards
+     * the middle of the screen.
+     */
+    private fun layoutMenu() {
+        if (!::bubble.isInitialized || box.width <= 0 || menuItems.isEmpty()) return
+        val size = bubble.layoutParams.width
+        val gap = Ui.dp(this, 8)
+        val step = size + gap
+        val m = Ui.dp(this, 12)
+        val (cl, cr) = cutoutSides()
+        val down = bubble.y + size / 2f < box.height / 2f
+        val room = if (down) box.height - (bubble.y + size) - m else bubble.y - m
+        val perCol = ((room + gap) / step).toInt().coerceAtLeast(1)
+        val dirX = if (bubble.x + size / 2f > box.width / 2f) -1 else 1
+        val minX = (m + cl).toFloat()
+        val maxX = maxOf(minX, (box.width - size - m - cr).toFloat())
+        menuItems.forEachIndexed { i, v ->
+            val col: Int
+            val slot: Int
+            if (i < perCol) { col = 0; slot = i + 1 } else { val r = i - perCol; col = 1 + r / (perCol + 1); slot = r % (perCol + 1) }
+            v.x = (bubble.x + col * step * dirX).coerceIn(minX, maxX)
+            v.y = (bubble.y + slot * step * (if (down) 1 else -1)).coerceIn(m.toFloat(), maxOf(m, box.height - size - m).toFloat())
+        }
     }
 
     private fun placeBubble() {
@@ -947,22 +1036,27 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             bubbleLand = land
             bubbleRight = AppSettings.bubbleRight(this, land)
             bubbleFy = AppSettings.bubbleY(this, land)
+            bubbleFx = AppSettings.bubbleX(this, land)
         }
         val size = bubble.layoutParams.width
         val m = Ui.dp(this, 12)
         val (cl, cr) = cutoutSides()
-        bubble.x = if (bubbleRight) (box.width - size - m - cr).toFloat() else (m + cl).toFloat()
-        // Same top and bottom margin as the macro bubble, so the two line up when side by side.
+        val minX = (m + cl).toFloat()
+        val maxX = maxOf(minX, (box.width - size - m - cr).toFloat())
+        bubble.x = if (!AppSettings.bubbleSnap(this) && bubbleFx >= 0f) minX + bubbleFx.coerceIn(0f, 1f) * (maxX - minX)
+            else if (bubbleRight) maxX else minX
         bubble.y = m + bubbleFy.coerceIn(0f, 1f) * (box.height - size - 2 * m).coerceAtLeast(0)
+        if (menuOpen) layoutMenu()
     }
 
     private fun buildOverlay() {
         val sizeDp = AppSettings.floatDp(this)
         val size = Ui.dp(this, sizeDp)
-        bubble = IconView(this, IconView.EXIT_FULLSCREEN, sizeDp, interactive = false)
+        fun look() = Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
+        bubble = IconView(this, IconView.BUBBLE, sizeDp, interactive = false)
         bubble.tint = Color.WHITE
         bubble.alpha = AppSettings.exitOpacity(this) / 100f
-        bubble.background = Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
+        bubble.background = look()
         bubble.contentDescription = "Full screen controls"
         bubble.visibility = View.GONE
         var dx = 0f; var dy = 0f; var sx = 0f; var sy = 0f; var moved = false
@@ -971,7 +1065,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { dx = v.x - e.rawX; dy = v.y - e.rawY; sx = e.rawX; sy = e.rawY; moved = false; wakeBubble(held = true) }
                 MotionEvent.ACTION_MOVE -> {
-                    if (!moved && Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > slop) { moved = true; if (!uiLocked) bubbleDragging = true }
+                    if (!moved && Math.abs(e.rawX - sx) + Math.abs(e.rawY - sy) > slop) {
+                        moved = true
+                        if (!uiLocked) { bubbleDragging = true; if (menuOpen) setMenu(false) }
+                    }
                     if (moved && !uiLocked) {
                         val (cl, cr) = cutoutSides()
                         val m = Ui.dp(this, 12)
@@ -983,12 +1080,23 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                 MotionEvent.ACTION_CANCEL -> { bubbleDragging = false; placeBubble(); wakeBubble() }
                 MotionEvent.ACTION_UP -> {
                     bubbleDragging = false
-                    if (!moved) setFullscreen(false) else {
+                    if (!moved) setMenu(!menuOpen) else {
                         if (!uiLocked) {
-                            bubbleRight = v.x + v.width / 2f > box.width / 2f
                             val m = Ui.dp(this, 12)
+                            val land = box.width > box.height
                             bubbleFy = ((v.y - m) / (box.height - v.height - 2 * m).coerceAtLeast(1)).coerceIn(0f, 1f)
-                            AppSettings.setBubble(this, bubbleRight, bubbleFy, box.width > box.height)
+                            if (AppSettings.bubbleSnap(this)) {
+                                bubbleRight = v.x + v.width / 2f > box.width / 2f
+                                bubbleFx = -1f
+                                AppSettings.setBubble(this, bubbleRight, bubbleFy, land)
+                            } else {
+                                val (cl, cr) = cutoutSides()
+                                val minX = (m + cl).toFloat()
+                                val availX = maxOf(1f, (box.width - v.width - m - cr) - minX)
+                                bubbleFx = ((v.x - minX) / availX).coerceIn(0f, 1f)
+                                bubbleRight = bubbleFx > 0.5f
+                                AppSettings.setBubbleFree(this, bubbleFx, bubbleFy, land)
+                            }
                             placeBubble()
                         }
                         wakeBubble()
@@ -997,8 +1105,27 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             }
             true
         }
-
         box.addView(bubble, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
+
+        // The bubbles it opens, nearest first.
+        fun item(kind: Int, desc: String, onClick: () -> Unit): IconView {
+            val v = IconView(this, kind, sizeDp, interactive = false)
+            v.tint = Color.WHITE
+            v.background = look()
+            v.contentDescription = desc
+            v.visibility = View.GONE
+            v.setOnClickListener { wakeBubble(); onClick(); refreshMenu() }
+            box.addView(v, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
+            menuItems.add(v)
+            return v
+        }
+        mFps = item(IconView.FPS, "Show FPS") { toggleFps() }
+        mMute = item(IconView.VOLUME, "Mute audio") { toggleMute() }
+        mTouch = item(IconView.TOUCH, "Touch input") { toggleTouch() }
+        item(IconView.MACRO, "Macro") { setMenu(false); openMacro() }
+        mTaps = item(IconView.TAPS, "Show taps") { toggleTaps() }
+        mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }
+        item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (fullscreen) placeBubble() }
     }
 

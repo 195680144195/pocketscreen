@@ -85,8 +85,23 @@ object AppSettings {
     fun bubbleY(c: Context, land: Boolean = false): Float = p(c).getFloat(bubbleKey(c, "bubble_y", land), 0.25f)
     fun setBubble(c: Context, right: Boolean, y: Float, land: Boolean = false) {
         val sfx = if (land) "_land" else ""
-        p(c).edit().putBoolean("bubble_right$sfx", right).putFloat("bubble_y$sfx", y).apply()
+        p(c).edit().putBoolean("bubble_right$sfx", right).putFloat("bubble_y$sfx", y).putFloat("bubble_x$sfx", -1f).apply()
     }
+
+    /** Whether the bubble sticks to the left or right edge when let go (the default), or stays wherever it is dropped. */
+    fun bubbleSnap(c: Context): Boolean = p(c).getBoolean("bubble_snap", true)
+    fun setBubbleSnap(c: Context, on: Boolean) { p(c).edit().putBoolean("bubble_snap", on).apply() }
+
+    /** How far across the screen (0..1) the bubble rests when it isn't snapped to an edge; -1 until it has been placed freely. */
+    fun bubbleX(c: Context, land: Boolean = false): Float = p(c).getFloat(bubbleKey(c, "bubble_x", land), -1f)
+    fun setBubbleFree(c: Context, x: Float, y: Float, land: Boolean = false) {
+        val sfx = if (land) "_land" else ""
+        p(c).edit().putFloat("bubble_x$sfx", x).putFloat("bubble_y$sfx", y).putBoolean("bubble_right$sfx", x > 0.5f).apply()
+    }
+
+    /** The opened bubbles close by themselves after this many seconds without a touch (0 = never). */
+    fun bubbleCollapseSecs(c: Context): Int = p(c).getInt("bubble_collapse", 5).coerceIn(0, 120)
+    fun setBubbleCollapseSecs(c: Context, v: Int) { p(c).edit().putInt("bubble_collapse", v.coerceIn(0, 120)).apply() }
 
     /** "Show taps": a small circle where a finger touches the viewer. */
     fun showTaps(c: Context): Boolean = p(c).getBoolean("show_taps", false)
@@ -149,13 +164,7 @@ object AppSettings {
     fun exitFadedOpacity(c: Context): Int = p(c).getInt("exit_faded_opacity", 0).coerceIn(0, 100)
     fun setExitFadedOpacity(c: Context, v: Int) { p(c).edit().putInt("exit_faded_opacity", v.coerceIn(0, 100)).apply() }
 
-    /** How visible the macro button is, 0 (invisible) to 100. */
-    fun macroOpacity(c: Context): Int = p(c).getInt("macro_opacity", 100).coerceIn(0, 100)
-    fun setMacroOpacity(c: Context, v: Int) { p(c).edit().putInt("macro_opacity", v.coerceIn(0, 100)).apply() }
 
-    /** Whether the macro button shows in the viewer for this app. */
-    fun macroEnabled(c: Context, pkg: String): Boolean = p(c).getBoolean("macro_$pkg", true)
-    fun setMacroEnabled(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("macro_$pkg", on).apply() }
 
     /** True while the floating buttons (macro and exit full screen) are locked in place. */
     fun uiLocked(c: Context): Boolean = p(c).getBoolean("ui_locked", false)

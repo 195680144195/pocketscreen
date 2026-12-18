@@ -1574,45 +1574,40 @@ class MainActivity : Activity() {
     }
 
     private fun exitPreviewButton(): IconView {
-        val b = IconView(this, IconView.EXIT_FULLSCREEN, 44, interactive = false)
+        val b = IconView(this, IconView.BUBBLE, 44, interactive = false)
         b.tint = Color.WHITE
         styleExitPreview(b, AppSettings.floatScale(this))
         return b
     }
 
-    /** The rows of the "Floating buttons" section. */
+    /** The rows of the "Full screen bubble" section. */
     private fun floatingRows(): List<View> {
         val pcts = (0..100 step 5).toList()
         val rows = ArrayList<View>()
         rows.add(settingsSlider(
-            "Button size", "Size of the the floating buttons: exit full screen and the macro button. Applies the next time you open the viewer.",
+            "Bubble size", "Size of the full screen bubble and the bubbles it opens. Applies the next time you open the viewer.",
             (70..150 step 10).toList(), AppSettings.floatScale(this), { "$it%" },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> styleExitPreview(b, v) } }
         ) { AppSettings.setFloatScale(this, it) })
         rows.add(settingsSlider(
-            "Exit button opacity", "How visible the exit full screen button is. Even when invisible it stays where you left it, and tapping that spot leaves full screen. Applies the next time you open the viewer.",
+            "Bubble opacity", "How visible the bubble and the bubbles it opens are. Even when invisible the bubble stays where you left it, and tapping that spot opens the bubbles. Applies the next time you open the viewer.",
             pcts, AppSettings.exitOpacity(this), { opLabel(it) },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> b.alpha = v / 100f } }
         ) { AppSettings.setExitOpacity(this, it) })
         rows.add(settingsSlider(
-            "Exit button fades when idle", "The exit full screen button fades after it hasn't been touched for this long. Tapping it still leaves full screen.",
+            "Bubble fades when idle", "The bubble fades after it hasn't been touched for this long. It never fades while the bubbles are open. Tapping it still opens them.",
             listOf(0, 3, 5, 10, 20), AppSettings.exitFadeSecs(this), { if (it == 0) "Off" else "After $it s" }
         ) { AppSettings.setExitFadeSecs(this, it) })
         rows.add(settingsSlider(
-            "Exit button when faded", "How visible the exit full screen button is once it has faded. Used only when it fades when idle.",
+            "Bubble when faded", "How visible the bubble is once it has faded. Used only when it fades when idle.",
             pcts, AppSettings.exitFadedOpacity(this), { opLabel(it) },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> b.alpha = v / 100f } }
         ) { AppSettings.setExitFadedOpacity(this, it) })
         rows.add(settingsSlider(
-            "Macro button opacity", "How visible the macro button is. Even when invisible it stays where you left it, and tapping that spot opens the macro panel. Applies the next time you open the viewer.",
-            pcts, AppSettings.macroOpacity(this), { opLabel(it) },
-            preview = {
-                val b = IconButton(this, GlyphView.LIST, 44, 22, "Macro")
-                b.layoutParams = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)
-                b.background = Ui.shape(Color.argb(190, 20, 24, 30), Ui.dpf(this, 14f), Color.argb(90, 255, 255, 255), 1)
-                floatPreviewPanel(b) to { v: Int -> b.alpha = v / 100f }
-            }
-        ) { AppSettings.setMacroOpacity(this, it) })
+            "Close the bubbles after", "The opened bubbles close by themselves after this long without a touch.",
+            listOf(0, 3, 5, 10, 20, 30), AppSettings.bubbleCollapseSecs(this), { if (it == 0) "Never" else "After $it s" }
+        ) { AppSettings.setBubbleCollapseSecs(this, it) })
+        rows.add(settingsToggle("Snap to the edges", "On: the bubble sticks to the left or right edge when you let go. Off: it stays wherever you drop it.", AppSettings.bubbleSnap(this)) { AppSettings.setBubbleSnap(this, it) })
         return rows
     }
 
@@ -1738,15 +1733,6 @@ class MainActivity : Activity() {
                     rerender()
                     if (it) startStats()
                 },
-                settingsToggle("Macro", "Shows the macro button in the viewer. Turning it off also stops this app's running macro.", AppSettings.macroEnabled(this, pkg)) { on ->
-                    AppSettings.setMacroEnabled(this, pkg, on)
-                    if (!on) Thread {
-                        try {
-                            Vd.refreshInfo()
-                            Vd.displays.toList().filter { d -> Vd.tasks(d.id).any { it.second == pkg } }.forEach { Macro.stop(it.id) }
-                        } catch (_: Throwable) {}
-                    }.start()
-                },
                 settingsTri("Suppress keyboard requests", "Keyboard only opens from the keyboard icon.",
                     AppSettings.appSuppressKeyboard(this, pkg), AppSettings.suppressKeyboard(this)) { AppSettings.setAppSuppressKeyboard(this, pkg, it) },
                 settingsTri("Back gesture controls the app", "Back inside the viewer goes back inside the app.",
@@ -1827,7 +1813,7 @@ class MainActivity : Activity() {
                     AppSettings.setLockRotation(this, it)
                 }
             ))
-            section("Floating buttons", floatingRows(), "Drag them anywhere in the viewer. Portrait and landscape remember their own spots.")
+            section("Full screen bubble", floatingRows(), "Drag the bubble anywhere in the viewer. Portrait and landscape remember their own spots.")
             section("Updates", listOf(
                 settingsRow("Check for updates", "You have $versionName") { checkUpdatesNow() },
                 settingsToggle("Check automatically", "Looks for a new release on GitHub at most twice a day.", Updater.autoEnabled(this)) {
