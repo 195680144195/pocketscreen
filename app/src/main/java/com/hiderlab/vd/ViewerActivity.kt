@@ -989,24 +989,28 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     /** Makes each opened bubble show the current state: slashed when off, the closed padlock when locked, and so on. */
     private fun refreshMenu() {
         if (menuItems.size < 7) return // not all built yet
-        // Highlighted in the app's green while on, white while off.
-        val on = Ui.ACCENT
-        val off = Color.WHITE
+        // On: the app's green, as in the green pills (the bubble itself and the icon). Off: white on the dark bubble.
+        val size = bubble.layoutParams.width
+        fun style(v: IconView, active: Boolean) {
+            v.tint = if (active) Ui.ON_ACCENT_CONT else Color.WHITE
+            v.background = if (active) Ui.shape(Ui.ACCENT_CONT, size / 2f, Ui.ACCENT, 1)
+                else Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
+        }
         val fps = fpsOn()
-        mFps.tint = if (fps) on else off
+        style(mFps, fps)
         mFps.contentDescription = if (fps) "Hide FPS" else "Show FPS"
         mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
-        mMute.tint = if (muted) on else off
+        style(mMute, muted)
         mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
-        mTouch.tint = if (touchEnabled) on else off
+        style(mTouch, touchEnabled)
         mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
-        mTaps.tint = if (showTaps) on else off
+        style(mTaps, showTaps)
         mTaps.contentDescription = if (showTaps) "Hide taps" else "Show taps"
         mLock.setKind(if (uiLocked) IconView.LOCK else IconView.UNLOCK)
-        mLock.tint = if (uiLocked) on else off
+        style(mLock, uiLocked)
         mLock.contentDescription = if (uiLocked) "Unlock bubble" else "Lock bubble"
         val macroOpen = macroUi?.isOpen() == true
-        mMacro.tint = if (macroOpen) on else off
+        style(mMacro, macroOpen)
         mMacro.contentDescription = if (macroOpen) "Close the macro panel" else "Macro"
     }
 
@@ -1018,13 +1022,16 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun layoutMenu() {
         if (!::bubble.isInitialized || box.width <= 0 || menuItems.isEmpty()) return
         val size = bubble.layoutParams.width
-        val gap = Ui.dp(this, 8)
-        val step = size + gap
         val m = Ui.dp(this, 12)
         val (cl, cr) = cutoutSides()
         val down = bubble.y + size / 2f < box.height / 2f
         val room = if (down) box.height - (bubble.y + size) - m else bubble.y - m
-        val perCol = ((room + gap) / step).toInt().coerceAtLeast(1)
+        // All of them in one column if it fits, with the gaps squeezed down to 3 dp if needed; otherwise as many as fit
+        // and the rest in more columns. Every bubble keeps the same spacing.
+        var gap = Ui.dp(this, 8)
+        while (gap > Ui.dp(this, 3) && menuItems.size * (size + gap) > room) gap--
+        val step = size + gap
+        val perCol = (room / step).toInt().coerceAtLeast(1)
         val dirX = if (bubble.x + size / 2f > box.width / 2f) -1 else 1
         val minX = (m + cl).toFloat()
         val maxX = maxOf(minX, (box.width - size - m - cr).toFloat())
@@ -1129,11 +1136,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             return v
         }
         item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
-        mFps = item(IconView.FPS, "Show FPS") { toggleFps() }
-        mMute = item(IconView.VOLUME, "Mute audio") { toggleMute() }
-        mTouch = item(IconView.TOUCH, "Touch input") { toggleTouch() }
-        mMacro = item(IconView.MACRO, "Macro") { openMacro() }
-        mTaps = item(IconView.TAPS, "Show taps") { toggleTaps() }
+        mFps = item(IconView.FPS, "Show FPS") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "FPS shown" else "FPS hidden") }
+        mMute = item(IconView.VOLUME, "Mute audio") { val was = muted; toggleMute(); if (muted != was) Ui.toast(this, if (muted) "Audio muted" else "Audio unmuted") }
+        mTouch = item(IconView.TOUCH, "Touch input") { val was = touchEnabled; toggleTouch(); if (touchEnabled != was) Ui.toast(this, if (touchEnabled) "Touch input on" else "Touch input off") }
+        mMacro = item(IconView.MACRO, "Macro") { val was = macroUi?.isOpen() == true; openMacro(); val now = macroUi?.isOpen() == true; if (now != was) Ui.toast(this, if (now) "Macro shown" else "Macro hidden") }
+        mTaps = item(IconView.TAPS, "Show taps") { toggleTaps(); Ui.toast(this, if (showTaps) "Taps shown" else "Taps hidden") }
         mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (fullscreen) placeBubble() }
     }
