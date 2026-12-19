@@ -524,6 +524,7 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
         set(v) { field = v; invalidate() }
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var macroIcon: android.graphics.drawable.Drawable? = null
 
     init {
         p.strokeCap = Paint.Cap.ROUND
@@ -696,15 +697,15 @@ class IconView(ctx: Context, private var kind: Int, private val sizeDp: Int = 48
             }
             c.drawPath(sh, p)
         } else if (kind == MACRO) {
-            // A list: a dot and a line, three times.
-            val u = minOf(width, height) / 48f * 1.1f
-            fun gx(x: Float) = cx + (x - 12f) * u
-            fun gy(y: Float) = cy + (y - 12f) * u
-            for (y in floatArrayOf(7f, 12f, 17f)) {
-                p.style = Paint.Style.FILL
-                c.drawCircle(gx(5.5f), gy(y), 1.4f * u, p)
-                p.style = Paint.Style.STROKE
-                c.drawLine(gx(9.5f), gy(y), gx(19f), gy(y), p)
+            // A list with a play triangle: the same picture as the macro bubble.
+            val d = macroIcon ?: context.getDrawable(R.drawable.ic_b_macro)?.mutate().also { macroIcon = it }
+            if (d != null) {
+                d.setTint(tint)
+                val sz = (minOf(width, height) * 0.62f).toInt()
+                val l = (width - sz) / 2
+                val t = (height - sz) / 2
+                d.setBounds(l, t, l + sz, t + sz)
+                d.draw(c)
             }
         } else if (kind == VOLUME || kind == MUTED) {
             // Speaker + waves (or X). The speaker is heavy on the left and the waves are light, so each is nudged
