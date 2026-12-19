@@ -218,6 +218,21 @@ object Vd {
     /** Re-applies the saved sound state; used shortly after launch, once the app's process exists. */
     fun syncAudio(ctx: Context, pkg: String): String = if (isMuted(ctx, pkg)) applyAudio(pkg, true, AppSettings.audioFocus(ctx, pkg)) else ""
 
+    /** The tasks [pkg] has on the hidden displays right now, so they can be taken out of Recents once it is stopped. */
+    private fun taskIdsOf(pkgs: Collection<String>): List<Int> = try {
+        displays.flatMap { d -> tasks(d.id).filter { it.second in pkgs }.map { it.first } }.distinct()
+    } catch (_: Throwable) { emptyList() }
+
+    /**
+     * Takes the stopped apps' tasks out of Recents. Apps opened from inside an app on the display start tasks of their own
+     * that Android doesn't hide, so they would stay in Recents after the app is gone. Only done while "Hide apps from Recents" is on.
+     */
+    private fun forgetTasks(ctx: Context, ids: Collection<Int>) {
+        if (ids.isEmpty() || !AppSettings.hideFromRecents(ctx)) return
+        val r = try { service?.removeTasks(ids.joinToString(",")) ?: "" } catch (t: Throwable) { "ERR: $t" }
+        if (r.startsWith("ERR")) log("Recents cleanup: $r")
+    }
+
     /** Force-stops an app and returns its sound to normal. */
     fun stopApp(ctx: Context, pkg: String): String {
         val r = exec("am force-stop $pkg")
@@ -233,6 +248,7 @@ object Vd {
      */
     fun stopAppAndDisplay(ctx: Context, pkg: String): String {
         val id = displayOf(pkg)
+        val leftovers = taskIdsOf(listOf(pkg))
         // Killing an app while its window is still on the hidden display leaves the phone's navigation gestures
         // frozen for about 5 s afterwards. So when nothing else runs on the display, remove it first, which
         // closes the app's windows cleanly, and only then force-stop the app.
@@ -240,6 +256,7 @@ object Vd {
             ParkActivity.finishAll()
             try { service?.releaseDisplay(id) } catch (_: Throwable) {}
             val first = stopApp(ctx, pkg)
+            forgetTasks(ctx, leftovers)
             refreshInfo()
             stopHostIfIdle(ctx)
             changed()
@@ -256,6 +273,7 @@ object Vd {
             // paused would leave its display behind.
             if (tasks(id).none { it.second != pkg && it.second != ctx.packageName }) { ParkActivity.finishAll(); releaseOnly(ctx, id) }
         }
+        forgetTasks(ctx, leftovers)
         return r
     }
 
@@ -950,10 +968,13 @@ object Vd {
     fun destroyDisplay(ctx: Context, id: Int) {
         // Same order as stopAppAndDisplay: apps killed while still on the display freeze the navigation gestures for
         // about 5 s, so the display goes first (closing the windows cleanly) and the apps are force-stopped after.
-        val pkgs = tasks(id).map { it.second }.filter { it != ctx.packageName }.distinct()
+        val onDisplay = tasks(id)
+        val pkgs = onDisplay.map { it.second }.filter { it != ctx.packageName }.distinct()
+        val leftovers = onDisplay.filter { it.second != ctx.packageName }.map { it.first }
         ParkActivity.finishAll()
         try { service?.releaseDisplay(id) } catch (_: Throwable) {}
         pkgs.forEach { stopApp(ctx, it) }
+        forgetTasks(ctx, leftovers)
         refreshInfo()
         stopHostIfIdle(ctx)
         changed()

@@ -32,4 +32,6 @@ interface IVdService {
     String appStats(String spec) = 16;
     // turns a layer of the viewer upright while the display is rotated (rot 1, 2 or 3): "OK" or "ERR:..."
     String turnLayer(in SurfaceControl sc, int dw, int dh, int rot) = 17;
+    // takes tasks out of the Recents screen. ids = task ids, comma separated. Answer: "OK <how many>" or "ERR:..."
+    String removeTasks(String ids) = 18;
 }

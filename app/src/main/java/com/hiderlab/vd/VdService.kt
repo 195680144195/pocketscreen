@@ -140,6 +140,23 @@ class VdService : IVdService.Stub() {
 
     override fun exec(cmd: String): String = run(cmd)
 
+    /** Takes tasks out of the Recents screen (used after their app is stopped). Answer: "OK <how many>" or "ERR: ...". */
+    override fun removeTasks(ids: String): String = try {
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java).invoke(null, "activity_task") as IBinder
+        val atm = Class.forName("android.app.IActivityTaskManager\$Stub")
+            .getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        val rm = atm.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+        var n = 0
+        for (s in ids.split(",")) {
+            val id = s.trim().toIntOrNull() ?: continue
+            try { if (rm.invoke(atm, id) == true) n++ } catch (_: Throwable) {}
+        }
+        "OK $n"
+    } catch (t: Throwable) {
+        "ERR: ${unwrap(t)}"
+    }
+
     // ---- memory and CPU of apps: read straight from /proc, no dumpsys and no shell ----
 
     private val statPids = HashMap<String, IntArray>()
