@@ -1564,14 +1564,15 @@ class MainActivity : Activity() {
         return pv
     }
 
-    private fun styleExitPreview(b: View, pct: Int) {
-        val px = dp(Math.round(44f * pct / 100f))
-        b.layoutParams = FrameLayout.LayoutParams(px, px, Gravity.CENTER)
-        b.background = Ui.shape(Color.argb(170, 20, 24, 30), px / 2f, Color.argb(90, 255, 255, 255), 1)
+    private fun styleExitPreview(b: BubbleView, pct: Int) {
+        val d = Math.round(44f * pct / 100f)
+        b.setSizeDp(d)
+        b.layoutParams = FrameLayout.LayoutParams(dp(d), dp(d), Gravity.CENTER)
+        b.background = BubbleView.look(this, dp(d), false)
     }
 
-    private fun exitPreviewButton(): IconView {
-        val b = IconView(this, IconView.BUBBLE, 44, interactive = false)
+    private fun exitPreviewButton(): BubbleView {
+        val b = BubbleView(this, IconView.BUBBLE, 44)
         b.tint = Color.WHITE
         styleExitPreview(b, AppSettings.floatScale(this))
         return b
@@ -1725,7 +1726,7 @@ class MainActivity : Activity() {
             section("Viewer", listOf(
                 settingsToggle("Open in full screen", "The display fills the screen; a floating bubble opens the controls.", AppSettings.fullscreen(this, pkg)) { AppSettings.setFullscreen(this, pkg, it) },
                 settingsToggle("Touch input", "Off makes the viewer view-only: touches on the display are ignored. The keyboard still works.", AppSettings.touchInput(this, pkg)) { AppSettings.setTouchInput(this, pkg, it) },
-                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing: as a pill at the top of the viewer, or as a small counter you can drag anywhere in full screen.", AppSettings.showFps(this, pkg)) { AppSettings.setShowFps(this, pkg, it) },
+                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing: as a pill at the top of the viewer, or as a small counter you can drag anywhere in full screen. The counter also shows memory and CPU when Show memory and CPU is on.", AppSettings.showFps(this, pkg)) { AppSettings.setShowFps(this, pkg, it) },
                 settingsTri("Suppress keyboard requests", "Keyboard only opens from the keyboard icon.",
                     AppSettings.appSuppressKeyboard(this, pkg), AppSettings.suppressKeyboard(this)) { AppSettings.setAppSuppressKeyboard(this, pkg, it) },
                 settingsTri("Back gesture controls the app", "Back inside the viewer goes back inside the app.",

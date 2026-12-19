@@ -82,7 +82,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var touchEnabled = true
     private lateinit var barView: View
     private lateinit var rootView: View
-    private lateinit var bubble: IconView
+    private lateinit var bubble: BubbleView
     private var macroUi: MacroUi? = null
     private var fullscreen = false
     private var fsDecided = false
@@ -92,13 +92,13 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private var bubbleLand: Boolean? = null
     private var bubbleFx = -1f // how far across the screen the bubble rests when it isn't snapped to an edge; -1 = not placed freely yet
     private var menuOpen = false
-    private val menuItems = ArrayList<IconView>()
-    private lateinit var mFps: IconView
-    private lateinit var mMute: IconView
-    private lateinit var mTouch: IconView
-    private lateinit var mMacro: IconView
-    private lateinit var mTaps: IconView
-    private lateinit var mLock: IconView
+    private val menuItems = ArrayList<BubbleView>()
+    private lateinit var mFps: BubbleView
+    private lateinit var mMute: BubbleView
+    private lateinit var mTouch: BubbleView
+    private lateinit var mMacro: BubbleView
+    private lateinit var mTaps: BubbleView
+    private lateinit var mLock: BubbleView
     /** Closes the opened bubbles once they have been left alone for the time set in Settings. */
     private val collapseRun = Runnable { setMenu(false) }
 
@@ -245,6 +245,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         if (muted) add("Sound muted", warnFg, warnBg)
         if (!touchEnabled) add("Touch input off", warnFg, warnBg)
+        when (Macro.state(displayId)) {
+            Macro.PLAYING -> add("Macro running", warnFg, warnBg)
+            Macro.PAUSED -> add("Macro paused", warnFg, warnBg)
+        }
         add(if (landscape) "Landscape" else "Portrait", Ui.MUTED, Ui.SURFACE2)
         add("${dw}×${dh}", Ui.MUTED, Ui.SURFACE2)
         if (rot != 0) add("Rotated ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
@@ -782,7 +786,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         redrawSub()
     }
 
-    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled\n${fpsOn()}"
+    private fun subKey() = if (subErr) "e:" + Vd.inputError else "$subStatus\n$subDetail\n$subStat\n$muted\n$touchEnabled\n${fpsOn()}\n${Macro.state(displayId)}"
 
     /** Rebuilds the pills under the title, only when something they show has changed. */
     private fun redrawSub() {
@@ -874,7 +878,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         val show = fpsOn() && fullscreen // at the top of the viewer when not in full screen
         fpsView.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) return
-        val t = Vd.fpsText(statLast)
+        val t = statsLine()
         if (fpsView.text.toString() != t) fpsView.text = t
         placeFps()
     }
@@ -892,6 +896,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     }
 
     private fun fpsOn(): Boolean { val pk = pkgOnDisplay; return pk != null && AppSettings.showFps(this, pk) }
+
+    /** The floating counter's text: the frame rate, then memory and CPU when "Show memory and CPU" is on. */
+    private fun statsLine(): String =
+        if (AppSettings.showStats(this)) "${Vd.fpsText(statLast)}  ·  ${Vd.memText(statLast)}  ·  ${Vd.cpuText(statLast)}" else Vd.fpsText(statLast)
 
     /** Shows or hides the FPS pill right away. It is the same switch as App Settings > Show FPS, so it stays after the viewer closes. */
     private fun toggleFps() {
@@ -1058,14 +1066,13 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         if (menuItems.size < 7) return // not all built yet
         // On: the app's green, as in the green pills (the bubble itself and the icon). Off: white on the dark bubble.
         val size = bubble.layoutParams.width
-        fun style(v: IconView, active: Boolean) {
+        fun style(v: BubbleView, active: Boolean) {
             v.tint = if (active) Ui.ON_ACCENT_CONT else Color.WHITE
-            v.background = if (active) Ui.shape(Ui.ACCENT_CONT, size / 2f, Ui.ACCENT, 1)
-                else Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
+            v.background = BubbleView.look(this, size, active)
         }
         val fps = fpsOn()
         style(mFps, fps)
-        mFps.contentDescription = if (fps) "Hide FPS" else "Show FPS"
+        mFps.contentDescription = if (fps) "Hide stats" else "Show stats"
         mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
         style(mMute, !muted) // sound on is the active state
         mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
@@ -1142,8 +1149,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         buildFpsCounter()
         val sizeDp = AppSettings.floatDp(this)
         val size = Ui.dp(this, sizeDp)
-        fun look() = Ui.shape(Color.argb(170, 20, 24, 30), size / 2f, Color.argb(90, 255, 255, 255), 1)
-        bubble = IconView(this, IconView.BUBBLE, sizeDp, interactive = false)
+        fun look() = BubbleView.look(this, size, false)
+        bubble = BubbleView(this, IconView.BUBBLE, sizeDp)
         bubble.tint = Color.WHITE
         bubble.alpha = AppSettings.exitOpacity(this) / 100f
         bubble.background = look()
@@ -1198,8 +1205,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         box.addView(bubble, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START))
 
         // The bubbles it opens, nearest first.
-        fun item(kind: Int, desc: String, onClick: () -> Unit): IconView {
-            val v = IconView(this, kind, sizeDp, interactive = false)
+        fun item(kind: Int, desc: String, onClick: () -> Unit): BubbleView {
+            val v = BubbleView(this, kind, sizeDp)
             v.tint = Color.WHITE
             v.background = look()
             v.contentDescription = desc
@@ -1210,7 +1217,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             return v
         }
         item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
-        mFps = item(IconView.FPS, "Show FPS") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "FPS shown" else "FPS hidden") }
+        mFps = item(IconView.FPS, "Show stats") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "Stats shown" else "Stats hidden") }
         mMute = item(IconView.VOLUME, "Mute audio") { val was = muted; toggleMute(); if (muted != was) Ui.toast(this, if (muted) "Audio muted" else "Audio unmuted") }
         mTouch = item(IconView.TOUCH, "Touch input") { val was = touchEnabled; toggleTouch(); if (touchEnabled != was) Ui.toast(this, if (touchEnabled) "Touch input on" else "Touch input off") }
         mMacro = item(IconView.MACRO, "Macro") { val was = macroUi?.isOpen() == true; openMacro(); val now = macroUi?.isOpen() == true; if (now != was) Ui.toast(this, if (now) "Macro shown" else "Macro hidden") }

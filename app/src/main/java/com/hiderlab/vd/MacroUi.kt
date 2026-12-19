@@ -46,11 +46,16 @@ class MacroUi(
     private val displayId: () -> Int,
     private val geo: () -> Triple<Int, Int, Int>,
 ) {
-    private val accent = Color.rgb(0, 150, 136)
-    private val amber = Color.rgb(255, 193, 7)
-    private val surface = Color.rgb(30, 34, 40)
-    private val soft = Color.argb(60, 255, 255, 255)
-    private val dim = Color.argb(170, 255, 255, 255)
+    // The app's own colors, read when used, so the macro screens look like the rest of PocketScreen in light and dark.
+    private val accent get() = Ui.ACCENT
+    private val onAccent get() = Ui.ON_ACCENT
+    private val accentC get() = Ui.ACCENT_CONT
+    private val onAccentC get() = Ui.ON_ACCENT_CONT
+    private val ink get() = Ui.TEXT
+    private val amber get() = Ui.WARN
+    private val surface get() = Ui.SURFACE
+    private val soft get() = Ui.SURFACE2
+    private val dim get() = Ui.MUTED
 
     private var set: Macro.MacSet? = null
     private var cur = Macro.Mac("Macro 1", Macro.Cfg())
@@ -59,7 +64,7 @@ class MacroUi(
     private val markers = ArrayList<TextView>()
     private val ends = ArrayList<TextView>()   // a swipe's end point: one per pointer, shown only for swipes
     private var lines: SwipeLines? = null      // the arrows from each swipe's start to its end
-    private val esize = Ui.dp(act, 36)
+    private val esize = Ui.dp(act, 30)
     private val ghosts = ArrayList<TextView>()
     private var selected = -1
     private var editMode = false
@@ -69,7 +74,7 @@ class MacroUi(
     private val down = HashSet<Int>()
     private val dialogs = ArrayList<Dialog>()
     private val ui = Handler(Looper.getMainLooper())
-    private val msize = Ui.dp(act, 48)
+    private val msize = Ui.dp(act, 40)
     private val gap = Ui.dp(act, 12)
     private val prefs = act.getSharedPreferences("macro_ui", Context.MODE_PRIVATE)
 
@@ -147,13 +152,13 @@ class MacroUi(
         syncEnds()
         if (::bHide.isInitialized) {
             bHide.gv.glyph = if (hidePtrs) GlyphView.EYE_OFF else GlyphView.EYE
-            bHide.fill(if (hidePtrs) accent else soft)
+            paint(bHide, if (hidePtrs) 1 else 0)
         }
     }
 
     private fun dp(n: Int) = Ui.dp(act, n)
 
-    private fun tv(text: String, sp: Float = 14f, color: Int = Color.WHITE, bold: Boolean = false): TextView = TextView(act).apply {
+    private fun tv(text: String, sp: Float = 14f, color: Int = Ui.TEXT, bold: Boolean = false): TextView = TextView(act).apply {
         this.text = text
         textSize = sp
         setTextColor(color)
@@ -168,9 +173,19 @@ class MacroUi(
         for (v in views) addView(v)
     }
 
-    private fun ib(g: Int, desc: String, onClick: () -> Unit): IconButton = IconButton(act, g, 44, 22, desc).also {
-        it.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+    /** A panel button. In a row they share the width equally. */
+    private fun ib(g: Int, desc: String, onClick: () -> Unit): IconButton = IconButton(act, g, 38, 20, desc).also {
+        it.layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
         it.setOnClickListener { onClick() }
+    }
+
+    /** 0 = quiet, 1 = switched on (the pencil while editing), 2 = the main action. */
+    private fun paint(b: IconButton, state: Int) {
+        when (state) {
+            1 -> { b.fill(accentC); b.gv.tint = onAccentC }
+            2 -> { b.fill(accent); b.gv.tint = onAccent }
+            else -> { b.fill(soft); b.gv.tint = ink }
+        }
     }
 
     // ---- floating pieces: where they sit, and dragging them ----
@@ -246,14 +261,13 @@ class MacroUi(
 
     private fun build() {
         lines = SwipeLines().also { it.visibility = View.GONE; box.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        macroChip = tv("", 13f, Color.WHITE, true).apply {
+        macroChip = tv("", 13f, ink, true).apply {
             gravity = Gravity.CENTER_VERTICAL
             setSingleLine(true)
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(110)
             setPadding(dp(14), 0, dp(14), 0)
-            background = Ui.shape(soft, Ui.dpf(act, 14f))
-            layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+            background = Ui.shape(soft, Ui.dpf(act, 12f))
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
             setOnClickListener { macrosCard() }
         }
         bEdit = ib(GlyphView.EDIT, "Edit pointers") { toggleEdit() }
@@ -266,6 +280,7 @@ class MacroUi(
             refresh()
         }
         val bClose = ib(GlyphView.CLOSE, "Close") { unsavedPrompt { setOpen(false) } }
+        bClose.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
         bAdd = ib(GlyphView.ADD, "Add a pointer") { addPoint() }
         bDel = ib(GlyphView.TRASH, "Delete the selected pointer") { deleteSelected() }
         bSettings = ib(GlyphView.GEAR, "Macro settings") { settingsCard() }
@@ -281,33 +296,31 @@ class MacroUi(
         rowC = row(bReset, rv2, sv2)
         rowB.visibility = View.GONE
         rowC.visibility = View.GONE
-        hint = tv("", 11.5f, dim).apply {
+        hint = tv("", 11f, dim).apply {
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(dp(10), 0, dp(10), dp(6))
+            setPadding(dp(8), dp(4), dp(8), dp(2))
         }
         val grab = FrameLayout(act)
         grabBar = View(act).apply {
-            background = Ui.shape(Color.argb(120, 255, 255, 255), Ui.dpf(act, 2f))
+            background = Ui.shape((Ui.MUTED and 0x00FFFFFF) or 0x80000000.toInt(), Ui.dpf(act, 2f))
             alpha = if (locked) 0.25f else 1f
         }
-        grab.addView(grabBar, FrameLayout.LayoutParams(dp(36), dp(4), Gravity.CENTER))
+        grab.addView(grabBar, FrameLayout.LayoutParams(dp(32), dp(4), Gravity.CENTER))
         panel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(dp(6), 0, dp(6), dp(4))
-            background = Ui.shape(Color.argb(232, 20, 24, 30), Ui.dpf(act, 24f), Color.argb(70, 255, 255, 255), 1)
+            setPadding(dp(8), 0, dp(8), dp(6))
+            background = Ui.shape((Ui.SURFACE and 0x00FFFFFF) or 0xF4000000.toInt(), Ui.dpf(act, 20f), Ui.hair(), Ui.dp(act, 1))
             elevation = Ui.dpf(act, 8f)
-            addView(grab, LinearLayout.LayoutParams(-1, dp(22)))
-            // The button rows set the panel's width. A match_parent child is ignored when a wrap_content
-            // LinearLayout works out its width, so the rows used to be squeezed to the hint's width and clipped.
-            val wrapCenter = { LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL } }
-            addView(row(macroChip, bEdit, bPlay, bStop, bHide, bClose), wrapCenter())
-            addView(rowB, wrapCenter())
-            addView(rowC, wrapCenter())
+            addView(grab, LinearLayout.LayoutParams(-1, dp(18)))
+            addView(row(macroChip, bClose), LinearLayout.LayoutParams(-1, -2))
+            addView(row(bEdit, bPlay, bStop, bHide), LinearLayout.LayoutParams(-1, -2))
+            addView(rowB, LinearLayout.LayoutParams(-1, -2))
+            addView(rowC, LinearLayout.LayoutParams(-1, -2))
             addView(hint, LinearLayout.LayoutParams(-1, -2))
         }
-        box.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        box.addView(panel, FrameLayout.LayoutParams(dp(264), -2, Gravity.TOP or Gravity.START))
         draggable(panel, grab, "panel", null)
         panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place(panel, "panel", 0.5f, 1f) }
 
@@ -319,17 +332,17 @@ class MacroUi(
         box.addView(countView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
 
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            fitChip()
+            fitPanel()
             relayout()
             place(panel, "panel", 0.5f, 1f)
         }
     }
 
-    /** On a narrow window, shrinks the macro name (it ends in "…") so the button row never needs more than the screen. */
-    private fun fitChip() {
-        val others = 5 * dp(50) + dp(6) + dp(12) // five icon buttons with margins, the name's margins, the panel's padding
-        val room = (box.width - 2 * gap - others).coerceIn(dp(56), dp(110))
-        if (macroChip.maxWidth != room) macroChip.maxWidth = room
+    /** The panel is the same width everywhere, narrower only on a very small window. */
+    private fun fitPanel() {
+        val w = minOf(dp(264), (box.width - 2 * gap).coerceAtLeast(dp(200)))
+        val p = panel.layoutParams
+        if (p.width != w) { p.width = w; panel.layoutParams = p }
     }
 
     // ---- open / close ----
@@ -415,14 +428,22 @@ class MacroUi(
         return loaded != null && Macro.macSig(cur) != Macro.macSig(saved)
     }
 
-    private fun save() {
+    /** True when every change is saved as it is made (the default). Turn it off in Macro settings to save by hand. */
+    private fun autoOn(): Boolean = prefs.getBoolean("autosave", true)
+
+    /** True while a finger is on a pointer, so a half-finished drag isn't saved. */
+    private var editing = false
+
+    private fun save(quiet: Boolean = false) {
         val s = set ?: return
         val p = loaded ?: return
         if (!dirty()) return
         s.list[s.active] = cur.copy()
         Macro.saveSet(act, p, s)
-        toast("Saved")
-        refresh()
+        if (!quiet) {
+            toast("Saved")
+            refresh()
+        }
     }
 
     private fun revert() {
@@ -440,6 +461,7 @@ class MacroUi(
 
     /** Runs [then] straight away, or first asks what to do with unsaved changes. */
     private fun unsavedPrompt(then: () -> Unit) {
+        if (autoOn()) { save(quiet = true); then(); return }
         if (!dirty()) { then(); return }
         confirm(
             "Unsaved changes", "\"${cur.name}\" has changes that aren't saved.", "Save", "Keep editing",
@@ -449,6 +471,7 @@ class MacroUi(
 
     /** For the viewer's back arrow: true if it was held back to ask about unsaved changes. */
     fun confirmLeave(then: () -> Unit): Boolean {
+        if (autoOn()) { save(quiet = true); return false }
         if (!dirty()) return false
         unsavedPrompt(then)
         return true
@@ -536,6 +559,7 @@ class MacroUi(
                     dx = v.x - ev.rawX; dy = v.y - ev.rawY
                     sx = ev.rawX; sy = ev.rawY
                     moved = false
+                    editing = true
                     select(ends.indexOf(v))
                     ui.postDelayed(fire, ViewConfiguration.getLongPressTimeout().toLong())
                 }
@@ -557,6 +581,7 @@ class MacroUi(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     ui.removeCallbacks(fire)
+                    editing = false
                     if (moved) refresh()
                 }
             }
@@ -572,7 +597,7 @@ class MacroUi(
     private fun newMarker(): TextView {
         val m = TextView(act).apply {
             gravity = Gravity.CENTER
-            textSize = 14f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             elevation = Ui.dpf(act, 6f)
         }
@@ -598,6 +623,7 @@ class MacroUi(
                     dx = v.x - e.rawX; dy = v.y - e.rawY
                     sx = e.rawX; sy = e.rawY
                     moved = false
+                    editing = true
                     select(markers.indexOf(v))
                     ui.postDelayed(fire, ViewConfiguration.getLongPressTimeout().toLong())
                 }
@@ -621,6 +647,7 @@ class MacroUi(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     ui.removeCallbacks(fire)
+                    editing = false
                     if (moved) refresh()
                 }
             }
@@ -710,7 +737,7 @@ class MacroUi(
         while (ghosts.size < cfg.pts.size) {
             val g = TextView(act).apply {
                 gravity = Gravity.CENTER
-                textSize = 14f
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 visibility = View.GONE
             }
@@ -854,16 +881,16 @@ class MacroUi(
     private fun card(): LinearLayout = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(20), dp(18), dp(20), dp(16))
-        background = Ui.shape(surface, Ui.dpf(act, 28f), Color.argb(50, 255, 255, 255), 1)
+        background = Ui.shape(surface, Ui.dpf(act, 24f), Ui.hair(), Ui.dp(act, 1))
     }
 
     private fun lp(top: Int = 8): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) }
 
-    private fun textButton(label: String, primary: Boolean, onClick: () -> Unit): TextView = tv(label, 14f, Color.WHITE, true).apply {
+    private fun textButton(label: String, primary: Boolean, onClick: () -> Unit): TextView = tv(label, 14f, if (primary) onAccent else ink, true).apply {
         gravity = Gravity.CENTER
         setSingleLine(true)
         setPadding(dp(22), dp(12), dp(22), dp(12))
-        background = Ui.shape(if (primary) accent else soft, Ui.dpf(act, 22f))
+        background = Ui.shape(if (primary) accent else soft, Ui.dpf(act, 16f))
         setOnClickListener { onClick() }
     }
 
@@ -886,19 +913,19 @@ class MacroUi(
     private fun segmented(options: List<String>, sel: Int, onPick: (Int) -> Unit): LinearLayout = LinearLayout(act).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(dp(3), dp(3), dp(3), dp(3))
-        background = Ui.shape(Color.argb(40, 255, 255, 255), Ui.dpf(act, 20f))
+        background = Ui.shape(soft, Ui.dpf(act, 16f))
         for ((i, o) in options.withIndex()) {
-            addView(tv(o, 13f, Color.WHITE, i == sel).apply {
+            addView(tv(o, 13f, if (i == sel) onAccent else ink, i == sel).apply {
                 gravity = Gravity.CENTER
                 setSingleLine(true)
                 setPadding(dp(6), dp(10), dp(6), dp(10))
-                background = if (i == sel) Ui.shape(accent, Ui.dpf(act, 17f)) else null
+                background = if (i == sel) Ui.shape(accent, Ui.dpf(act, 13f)) else null
                 setOnClickListener { onPick(i) }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
     }
 
-    private fun smallPill(label: String, on: Boolean, onClick: () -> Unit): TextView = tv(label, 12f, Color.WHITE, true).apply {
+    private fun smallPill(label: String, on: Boolean, onClick: () -> Unit): TextView = tv(label, 12f, if (on) onAccent else ink, true).apply {
         gravity = Gravity.CENTER
         setSingleLine(true)
         setPadding(dp(12), dp(5), dp(12), dp(5))
@@ -941,7 +968,7 @@ class MacroUi(
     }
 
     private fun stepBtn(label: String, enabled: Boolean, onStep: () -> Unit): TextView {
-        val b = tv(label, 22f, Color.WHITE, true).apply {
+        val b = tv(label, 22f, ink, true).apply {
             gravity = Gravity.CENTER
             background = Ui.shape(soft, Ui.dpf(act, 14f))
         }
@@ -975,7 +1002,7 @@ class MacroUi(
             gravity = Gravity.CENTER
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(ink)
             background = null
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
@@ -1027,7 +1054,7 @@ class MacroUi(
         third: Pair<String, () -> Unit>? = null, onYes: () -> Unit,
     ) {
         val root = card()
-        root.addView(tv(title, 18f, Color.WHITE, true))
+        root.addView(tv(title, 18f, ink, true))
         root.addView(tv(msg, 13.5f, dim), lp(8))
         var d: Dialog? = null
         val btns = ArrayList<View>()
@@ -1057,7 +1084,7 @@ class MacroUi(
         render = {
             root.removeAllViews()
             val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            head.addView(tv("Pointer ${i + 1}", 19f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+            head.addView(tv("Pointer ${i + 1}", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
             fun small(g: Int, desc: String, on: Boolean, f: () -> Unit) {
                 val b = IconButton(act, g, 38, 19, desc)
                 b.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { leftMargin = dp(6) }
@@ -1155,8 +1182,28 @@ class MacroUi(
         lateinit var render: () -> Unit
         render = {
             root.removeAllViews()
-            root.addView(tv("Macro settings", 19f, Color.WHITE, true))
+            root.addView(tv("Macro settings", 19f, ink, true))
             root.addView(tv(cur.name, 12f, dim))
+            val autoRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = Ui.shape(soft, Ui.dpf(act, 16f))
+            }
+            val autoText = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            autoText.addView(tv("Save automatically", 14f, ink, true))
+            autoText.addView(tv("Every change is saved as you make it.", 11.5f, dim))
+            autoRow.addView(autoText, LinearLayout.LayoutParams(0, -2, 1f))
+            val autoSwitch = SwitchView(act)
+            autoSwitch.set(autoOn(), false)
+            autoRow.addView(autoSwitch)
+            autoRow.setOnClickListener {
+                val on = !autoOn()
+                prefs.edit().putBoolean("autosave", on).apply()
+                autoSwitch.set(on)
+                refresh()
+            }
+            root.addView(autoRow, lp(12))
             val left = ArrayList<View>()
             val right = ArrayList<View>()
             val mode = when (cfg.loops) { 1 -> 0; 0 -> 1; else -> 2 }
@@ -1201,7 +1248,7 @@ class MacroUi(
         lateinit var render: () -> Unit
         render = {
             root.removeAllViews()
-            root.addView(tv("Macros", 19f, Color.WHITE, true))
+            root.addView(tv("Macros", 19f, ink, true))
             root.addView(tv("Each app keeps its own macros.", 12f, dim))
             val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
             for ((i, m) in s.list.withIndex()) {
@@ -1209,11 +1256,11 @@ class MacroUi(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(14), dp(6), dp(8), dp(6))
-                    background = Ui.shape(if (i == s.active) Color.argb(90, 0, 150, 136) else Color.argb(30, 255, 255, 255), Ui.dpf(act, 16f))
+                    background = Ui.shape(if (i == s.active) accentC else soft, Ui.dpf(act, 14f))
                     setOnClickListener { if (i == s.active) dlg?.dismiss() else guarded { activate(i) } }
                 }
                 val names = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-                names.addView(tv(m.name, 15f, Color.WHITE, true).apply { setSingleLine(true); ellipsize = TextUtils.TruncateAt.END })
+                names.addView(tv(m.name, 15f, if (i == s.active) onAccentC else ink, true).apply { setSingleLine(true); ellipsize = TextUtils.TruncateAt.END })
                 val n = m.cfg.pts.size
                 names.addView(tv("$n pointer" + (if (n == 1) "" else "s"), 11.5f, dim))
                 r.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1292,16 +1339,16 @@ class MacroUi(
 
     private fun renameCard(m: Macro.Mac, done: () -> Unit) {
         val root = card()
-        root.addView(tv("Rename macro", 18f, Color.WHITE, true))
+        root.addView(tv("Rename macro", 18f, ink, true))
         val field = EditText(act).apply {
             setText(m.name)
-            setTextColor(Color.WHITE)
+            setTextColor(ink)
             textSize = 16f
             setSingleLine(true)
             setSelectAllOnFocus(true)
             filters = arrayOf(InputFilter.LengthFilter(24))
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
-            background = Ui.shape(Color.argb(40, 255, 255, 255), Ui.dpf(act, 14f))
+            background = Ui.shape(soft, Ui.dpf(act, 14f))
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         root.addView(field, lp(12))
@@ -1376,26 +1423,27 @@ class MacroUi(
     private fun refresh() {
         if (!open) return
         syncGeo()
+        if (autoOn() && !editing && dirty()) save(quiet = true)
         val st = Macro.state(displayId())
         val busy = counting || st != Macro.STOPPED
         if ((st == Macro.PLAYING || counting) && editMode) { editMode = false; selected = -1; restyle() }
         val dirty = dirty()
         val chipText = cur.name + "  ▾"
         if (macroChip.text.toString() != chipText) macroChip.text = chipText
-        bEdit.gv.tint = if (editMode) Color.WHITE else Color.WHITE
-        bEdit.fill(if (editMode) accent else soft)
+        paint(bEdit, if (editMode) 1 else 0)
         bEdit.alpha = if (st == Macro.PLAYING || counting) 0.4f else 1f
         bPlay.gv.glyph = when {
             counting -> GlyphView.STOP
             st == Macro.PLAYING -> GlyphView.PAUSE
             else -> GlyphView.PLAY
         }
-        bPlay.fill(if (st == Macro.PLAYING) soft else accent)
+        paint(bPlay, if (st == Macro.PLAYING) 0 else 2)
         bStop.alpha = if (busy) 1f else 0.4f
         rowB.visibility = if (editMode && !busy) View.VISIBLE else View.GONE
         rowC.visibility = if (editMode && st == Macro.PAUSED) View.VISIBLE else View.GONE
-        for (b in saves) { b.fill(if (dirty) accent else soft); b.alpha = if (dirty) 1f else 0.4f }
-        for (b in reverts) b.alpha = if (dirty) 1f else 0.4f
+        val auto = autoOn()
+        for (b in saves) { paint(b, if (dirty) 2 else 0); b.alpha = if (dirty) 1f else 0.4f; b.visibility = if (auto) View.GONE else View.VISIBLE }
+        for (b in reverts) { b.alpha = if (dirty) 1f else 0.4f; b.visibility = if (auto) View.GONE else View.VISIBLE }
         bReset.alpha = if (anyMoved()) 1f else 0.4f
         hint.setTextColor(if (dirty) amber else dim)
         val hintText = when {
