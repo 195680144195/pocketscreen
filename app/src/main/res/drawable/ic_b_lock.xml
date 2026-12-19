@@ -5,7 +5,7 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <group android:pivotX="12" android:pivotY="12" android:scaleX="1.12" android:scaleY="1.12">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.5,10.5V7.8a3.5,3.5 0 0,1 7,0V10.5" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.0" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.2,10.5h7.6a2.2,2.2 0 0,1 2.2,2.2v4.6a2.2,2.2 0 0,1 -2.2,2.2H8.2A2.2,2.2 0 0,1 6,17.3V12.7A2.2,2.2 0 0,1 8.2,10.5z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.5,10.5V7.8a3.5,3.5 0 0,1 7,0V10.5" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M8.2,10.5h7.6a2.2,2.2 0 0,1 2.2,2.2v4.6a2.2,2.2 0 0,1 -2.2,2.2H8.2A2.2,2.2 0 0,1 6,17.3V12.7A2.2,2.2 0 0,1 8.2,10.5z" />
     </group>
 </vector>
