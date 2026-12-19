@@ -86,7 +86,7 @@ object Macro {
     /** Called on the macro thread when a pointer goes down (true) or up (false). The number is its place in the sequence. */
     @Volatile var onPress: ((Int, Boolean) -> Unit)? = null
 
-    private val thread = HandlerThread("macro").also { it.start() }
+    private val thread = HandlerThread("macro").also { it.start(); try { android.os.Process.setThreadPriority(it.threadId, android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) } catch (_: Throwable) {} }
     private val handler = Handler(thread.looper)
     private val runners = ConcurrentHashMap<Int, Runner>()
 

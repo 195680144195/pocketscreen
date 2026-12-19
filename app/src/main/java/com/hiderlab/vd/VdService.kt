@@ -518,7 +518,7 @@ class VdService : IVdService.Stub() {
     @Volatile private var rateApplied = false
 
     private fun create(w: Int, h: Int, dpi: Int, fps: Int, flags: Int): VD {
-        val thread = HandlerThread("vd-reader").also { it.start() }
+        val thread = HandlerThread("vd-reader").also { it.start(); try { android.os.Process.setThreadPriority(it.threadId, android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) } catch (_: Throwable) {} }
         val reader = try {
             ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         } catch (e: Throwable) {
