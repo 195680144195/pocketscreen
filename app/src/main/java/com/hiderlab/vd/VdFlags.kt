@@ -34,9 +34,24 @@ object VdFlags {
     const val MID = BASE or TRUSTED or OWN_DISPLAY_GROUP or ALWAYS_UNLOCKED
     const val FULL = MID or OWN_FOCUS or DEVICE_DISPLAY_GROUP
 
-    /** Ynkcc/VirtualDisplay 默认标志组合（0x7FCB）：开系统装饰与禁触控反馈，关 DEVICE_DISPLAY_GROUP。 */
+    /** 完整隔离 + 禁止抢占顶层焦点（Android 15+，0x1DDCB）。 */
+    const val FULL_NO_STEAL = FULL or STEAL_TOP_FOCUS_DISABLED
+
+    /** 完整隔离 + 锁死方向不随内容旋转（0xDD4B）。 */
+    const val FULL_LOCKED = FULL and ROTATES_WITH_CONTENT.inv()
+
+    /** Ynkcc/VirtualDisplay 默认标志组合（0x7FCB）：含系统装饰与禁触控反馈，无 DEVICE_DISPLAY_GROUP。 */
     const val VIRTUAL_DISPLAY = BASE or SHOULD_SHOW_SYSTEM_DECORATIONS or TRUSTED or OWN_DISPLAY_GROUP or
         ALWAYS_UNLOCKED or TOUCH_FEEDBACK_DISABLED or OWN_FOCUS
+
+    /** 澎湃OS 无装饰通用组合（0x7DCB）：在 VirtualDisplay 基础上关闭 SYSTEM_DECORATIONS，兼容安卓 13/14/15。 */
+    const val HYPEROS_COMPAT = VIRTUAL_DISPLAY and SHOULD_SHOW_SYSTEM_DECORATIONS.inv()
+
+    /** 澎湃OS 防手势冲突推荐组合（0x17DCB）：关系统装饰 + 禁止抢占顶层焦点，防止主屏手势失灵与底部无法点击。 */
+    const val HYPEROS_SAFE = HYPEROS_COMPAT or STEAL_TOP_FOCUS_DISABLED
+
+    /** 澎湃OS 防手势·锁方向组合（0x17D4B）：在 HYPEROS_SAFE 基础上关闭随内容旋转，杜绝切横竖屏触发主屏异常。 */
+    const val HYPEROS_LOCKED = HYPEROS_SAFE and ROTATES_WITH_CONTENT.inv()
 
     /** 类似 scrcpy --new-display 的标志组合（去掉 PRESENTATION 与 DEVICE_DISPLAY_GROUP）。 */
     const val SCRCPY = PUBLIC or OWN_CONTENT_ONLY or SUPPORTS_TOUCH or ROTATES_WITH_CONTENT or
@@ -76,22 +91,75 @@ object VdFlags {
         FlagItem(STEAL_TOP_FOCUS_DISABLED, "STEAL_TOP_FOCUS_DISABLED", "禁止抢占顶层焦点", "交互时不抢夺主屏顶层焦点，需配合 OWN_FOCUS（Android 15+，0x10000）"),
     )
 
-    data class Preset(val id: String, val name: String, val desc: String, val flags: Int)
+    data class Preset(val id: String, val name: String, val desc: String, val flags: Int, val pinned: Boolean = false)
 
     fun hex(flags: Int): String = "0x" + Integer.toHexString(flags).uppercase()
 
     val PRESETS = listOf(
-        Preset("auto", "自动降级（原版默认）", "依次尝试 FULL → MID → BASE，兼容大多数机型", MODE_AUTO),
-        Preset("virtual_display", "VirtualDisplay 兼容（推荐）", "与 Ynkcc/VirtualDisplay 默认完全一致：含系统装饰、无设备显示组（${hex(VIRTUAL_DISPLAY)}）", VIRTUAL_DISPLAY),
-        Preset("full", "完整隔离（FULL）", "启用独立显示组、独立焦点与设备显示组（${hex(FULL)}）", FULL),
+        // 常用置顶预设（优先解决澎湃OS/MIUI 主屏手势失灵、底部无法点击与脚本挂机兼容问题）
+        Preset(
+            "hyperos_safe",
+            "澎湃OS 防手势冲突（推荐）",
+            "关闭系统装饰 + 禁止抢占顶层焦点（A15+），解决主屏手势失灵与底部点不到，兼容姬塔等挂机脚本（${hex(HYPEROS_SAFE)}）",
+            HYPEROS_SAFE,
+            pinned = true
+        ),
+        Preset(
+            "hyperos_locked",
+            "澎湃OS 防手势·锁方向",
+            "在防手势冲突基础上关闭「随内容旋转」，彻底防切横竖屏引发主屏手势/底部触控异常（${hex(HYPEROS_LOCKED)}）",
+            HYPEROS_LOCKED,
+            pinned = true
+        ),
+        Preset(
+            "hyperos_compat",
+            "澎湃OS 无装饰通用（A14）",
+            "VirtualDisplay 组合去掉系统装饰，不含 Android 15 标志位，适合安卓 13/14/15 通用稳定运行（${hex(HYPEROS_COMPAT)}）",
+            HYPEROS_COMPAT,
+            pinned = true
+        ),
+        Preset(
+            "full_no_steal",
+            "完整隔离·防抢焦点（A15+）",
+            "FULL 完整隔离叠加禁止抢占顶层焦点，无系统装饰且最高隔离（${hex(FULL_NO_STEAL)}）",
+            FULL_NO_STEAL,
+            pinned = true
+        ),
+        Preset(
+            "full",
+            "完整隔离（FULL · 无装饰）",
+            "启用独立显示组、独立焦点与设备显示组，不含系统装饰（${hex(FULL)}）",
+            FULL,
+            pinned = true
+        ),
+        Preset(
+            "full_locked",
+            "完整隔离·锁方向",
+            "FULL 完整隔离去掉「随内容旋转」，锁死虚拟屏方向不触发系统旋转事件（${hex(FULL_LOCKED)}）",
+            FULL_LOCKED,
+            pinned = true
+        ),
+        Preset(
+            "virtual_display",
+            "VirtualDisplay 原版兼容",
+            "与 Ynkcc/VirtualDisplay 默认完全一致（含系统装饰；澎湃OS 切横竖屏易致手势失灵，按需选用）（${hex(VIRTUAL_DISPLAY)}）",
+            VIRTUAL_DISPLAY,
+            pinned = true
+        ),
+
+        // 其他预设
+        Preset("auto", "自动降级（原版默认）", "依次尝试 FULL → MID → BASE，均不含系统装饰", MODE_AUTO),
+        Preset("scrcpy", "scrcpy 风格", "去掉 PRESENTATION 与 DEVICE_DISPLAY_GROUP，无系统装饰（${hex(SCRCPY)}）", SCRCPY),
         Preset("mid", "中级兼容（MID）", "关闭独立焦点与设备显示组，保留受信任与独立组（${hex(MID)}）", MID),
         Preset("shared", "共享显示组（同主屏组）", "关闭独立显示组与设备组，保留受信任与始终解锁（${hex(SHARED_GROUP)}）", SHARED_GROUP),
         Preset("compat", "标准副屏（带系统装饰）", "共享显示组 + 显示系统装饰 + 受信任 + 始终解锁（${hex(COMPAT_SECONDARY)}）", COMPAT_SECONDARY),
-        Preset("scrcpy", "scrcpy 风格", "去掉 PRESENTATION 与 DEVICE_DISPLAY_GROUP（${hex(SCRCPY)}）", SCRCPY),
         Preset("base", "基础公开（BASE）", "不启用 TRUSTED 与独立显示组，纯基础公开屏（${hex(BASE)}）", BASE),
         Preset("minimal", "最小公开屏", "仅 PUBLIC + OWN_CONTENT_ONLY + 触控 + 旋转（${hex(MINIMAL_PUBLIC)}）", MINIMAL_PUBLIC),
         Preset("full_secure", "完整安全屏（含 SECURE）", "在 FULL 基础上附加 SECURE 标志（${hex(FULL_SECURE)}）", FULL_SECURE),
     )
+
+    val PINNED_PRESETS: List<Preset> get() = PRESETS.filter { it.pinned }
+    val OTHER_PRESETS: List<Preset> get() = PRESETS.filter { !it.pinned }
 
     fun presetName(flags: Int): String? = PRESETS.firstOrNull { it.flags == flags }?.name
 

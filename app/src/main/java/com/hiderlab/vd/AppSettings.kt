@@ -180,8 +180,8 @@ object AppSettings {
     fun touchInput(c: Context, pkg: String): Boolean = p(c).getBoolean("touch_$pkg", true)
     fun setTouchInput(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("touch_$pkg", on).apply() }
 
-    /** Global virtual display flags: VdFlags.MODE_AUTO (-1) = auto fallback; >= 0 = explicit bitmask. */
-    fun vdFlags(c: Context): Int = p(c).getInt("vd_flags", VdFlags.MODE_AUTO)
+    /** Global virtual display flags: defaults to HYPEROS_SAFE (no system decorations + no steal top focus). */
+    fun vdFlags(c: Context): Int = p(c).getInt("vd_flags", VdFlags.HYPEROS_SAFE)
     fun setVdFlags(c: Context, flags: Int) { p(c).edit().putInt("vd_flags", flags).apply() }
 
     /** Per-app virtual display flags: VdFlags.FOLLOW_GLOBAL (-2) = follow global; -1 = auto; >= 0 = explicit bitmask. */

@@ -152,8 +152,11 @@ class VdService : IVdService.Stub() {
         val resolvedName = if (baseName.endsWith("_")) "$baseName${System.currentTimeMillis()}" else baseName
         val errors = StringBuilder()
         val candidates = if (requestedFlags >= 0) {
-            if (fallback) intArrayOf(requestedFlags, VdFlags.VIRTUAL_DISPLAY, VdFlags.FULL, VdFlags.MID, VdFlags.BASE).distinct().toIntArray()
-            else intArrayOf(requestedFlags)
+            if (fallback) {
+                val noSteal = requestedFlags and VdFlags.STEAL_TOP_FOCUS_DISABLED.inv()
+                intArrayOf(requestedFlags, noSteal, VdFlags.HYPEROS_COMPAT, VdFlags.FULL, VdFlags.MID, VdFlags.BASE)
+                    .distinct().toIntArray()
+            } else intArrayOf(requestedFlags)
         } else {
             intArrayOf(VdFlags.FULL, VdFlags.MID, VdFlags.BASE)
         }

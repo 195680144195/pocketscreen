@@ -1227,9 +1227,16 @@ class MainActivity : Activity() {
         title: String, subtitle: String, cfg: Vd.SizeCfg, resetLabel: String,
         onSave: (Vd.SizeCfg) -> Unit, onReset: () -> Unit
     ) {
-        Ui.sheet(this) { body, dlg ->
+        Ui.sheet(this, 0.85f) { body, dlg ->
             body.addView(Ui.text(this, title, 22f, Ui.TEXT, bold = true))
             Ui.add(body, Ui.text(this, subtitle, 14f, Ui.MUTED), top = 2)
+
+            val scroll = ScrollView(this)
+            scroll.isVerticalScrollBarEnabled = false
+            val form = LinearLayout(this)
+            form.orientation = LinearLayout.VERTICAL
+            scroll.addView(form)
+            Ui.add(body, scroll, top = 8, h = 0, weight = 1f)
 
             var match = cfg.matchRatio
 
@@ -1253,19 +1260,50 @@ class MainActivity : Activity() {
                 Ui.add(parent, e, top = 4)
             }
 
-            // mode toggle
-            val modeRow = LinearLayout(this)
-            modeRow.orientation = LinearLayout.HORIZONTAL
-            Ui.add(body, modeRow, top = 14)
-
             val wField = field("宽度", cfg.width, 2160)
             val hField = field("高度", cfg.customH, 3840)
             val dpiField = field("DPI", cfg.dpi, 640)
             val preview = Ui.text(this, "", 13f, Ui.ACCENT)
+            lateinit var styleModes: () -> Unit
+
+            // 常用分辨率置顶预设（一键切换固定 16:9 脚本分辨率）
+            Ui.add(form, Ui.sectionLabel(this, "常用分辨率预设（一键套用）"), top = 6)
+            val quickSizeRow = LinearLayout(this)
+            quickSizeRow.orientation = LinearLayout.HORIZONTAL
+            val quickSizeRefs = ArrayList<Triple<TextView, Int, Int>>()
+            val quickSizes = listOf(
+                Triple("720×1280", 720, 1280) to 320,
+                Triple("1080×1920", 1080, 1920) to 420,
+                Triple("540×960", 540, 960) to 240,
+            )
+            for ((i, entry) in quickSizes.withIndex()) {
+                val (info, qDpi) = entry
+                val (label, qw, qh) = info
+                val b = Ui.button(this, label, Ui.Kind.TONAL) {
+                    match = false
+                    wField.setText(qw.toString())
+                    hField.setText(qh.toString())
+                    dpiField.setText(qDpi.toString())
+                    styleModes()
+                }
+                b.textSize = 13f
+                b.isSingleLine = true
+                b.setPadding(dp(6), 0, dp(6), 0)
+                quickSizeRefs.add(Triple(b, qw, qh))
+                val lp = LinearLayout.LayoutParams(0, -2, 1f)
+                if (i > 0) lp.leftMargin = dp(8)
+                quickSizeRow.addView(b, lp)
+            }
+            Ui.add(form, quickSizeRow, top = 8)
+
+            // mode toggle
+            val modeRow = LinearLayout(this)
+            modeRow.orientation = LinearLayout.HORIZONTAL
+            Ui.add(form, modeRow, top = 14)
 
             val fields = LinearLayout(this)
             fields.orientation = LinearLayout.VERTICAL
-            Ui.add(body, fields, top = 4)
+            Ui.add(form, fields, top = 4)
             labeled(fields, "短边宽度 (px，240–2160)", wField, 12)
             val wPresets = LinearLayout(this)
             wPresets.orientation = LinearLayout.VERTICAL
@@ -1293,7 +1331,7 @@ class MainActivity : Activity() {
             Ui.add(fields, Ui.text(this, "像素密度 (DPI，120–640)，数值越小界面元素越小", 12f, Ui.MUTED), top = 12)
             Ui.add(fields, dpiField, top = 4)
             presetRow(intArrayOf(240, 320, 420), dpiField, fields)
-            Ui.add(body, preview, top = 12)
+            Ui.add(body, preview, top = 10)
 
             fun current(): Vd.SizeCfg = Vd.SizeCfg(
                 match,
@@ -1311,6 +1349,14 @@ class MainActivity : Activity() {
                 return null
             }
             fun updatePreview() {
+                for ((b, qw, qh) in quickSizeRefs) {
+                    val on = !match && wField.text.toString() == qw.toString() && hField.text.toString() == qh.toString()
+                    b.setTextColor(if (on) Ui.ON_ACCENT_CONT else Ui.TEXT)
+                    b.background = Ui.withRipple(
+                        Ui.shape(if (on) Ui.ACCENT_CONT else Ui.SURFACE2, Ui.dpf(this, 26f), if (on) Ui.ACCENT else Ui.hair(), dp(1)),
+                        Ui.dpf(this, 26f)
+                    )
+                }
                 for ((b, f, v) in chipRefs) {
                     val on = f.text.toString() == v.toString()
                     b.setTextColor(if (on) Ui.ON_ACCENT_CONT else Ui.TEXT)
@@ -1328,7 +1374,7 @@ class MainActivity : Activity() {
                 preview.text = "竖屏 ${p.first}×${p.second}   ·   横屏 ${l.first}×${l.second}   ·   ${p.third} DPI"
             }
 
-            fun styleModes() {
+            styleModes = {
                 modeRow.removeAllViews()
                 fun mode(label: String, isMatch: Boolean, first: Boolean) {
                     val b = Ui.button(this, label, if (match == isMatch) Ui.Kind.FILLED else Ui.Kind.TONAL) {
@@ -1400,11 +1446,17 @@ class MainActivity : Activity() {
             scroll.addView(col)
             Ui.add(body, scroll, top = 6, h = 0, weight = 1f)
 
-            // 1. 快速预设
-            Ui.add(col, Ui.sectionLabel(this, "快速预设"), top = 10)
-            val presetBox = LinearLayout(this)
-            presetBox.orientation = LinearLayout.VERTICAL
-            Ui.add(col, presetBox, top = 8)
+            // 1. 常用置顶预设
+            Ui.add(col, Ui.sectionLabel(this, "常用置顶预设"), top = 10)
+            val pinnedBox = LinearLayout(this)
+            pinnedBox.orientation = LinearLayout.VERTICAL
+            Ui.add(col, pinnedBox, top = 8)
+
+            // 1b. 其他兼容预设
+            Ui.add(col, Ui.sectionLabel(this, "其他预设"), top = 18)
+            val otherBox = LinearLayout(this)
+            otherBox.orientation = LinearLayout.VERTICAL
+            Ui.add(col, otherBox, top = 8)
 
             // 2. 自定义掩码输入
             Ui.add(col, Ui.sectionLabel(this, "自定义掩码（支持 0x 十六进制或十进制）"), top = 20)
@@ -1459,7 +1511,7 @@ class MainActivity : Activity() {
                     ) { AppSettings.setVdUseDisplayManager(this, it) },
                     settingsToggle(
                         "创建失败时自动降级",
-                        "开启：自定义标志被系统拒绝时，自动依次回退到 0x7FCB → FULL → MID → BASE 并弹出提示；关闭：直接展示系统完整报错，方便排查具体哪项不兼容。",
+                        "开启：自定义标志被系统拒绝时，自动去禁抢焦点后依次回退到 0x7DCB → FULL → MID → BASE（均不启用系统装饰）；关闭：直接展示系统完整报错，方便排查。",
                         AppSettings.vdFlagsFallback(this)
                     ) { AppSettings.setVdFlagsFallback(this, it) }
                 ))
@@ -1473,19 +1525,20 @@ class MainActivity : Activity() {
                     else -> "当前：${VdFlags.summary(selected)}  ·  十进制 $selected"
                 }
 
-                presetBox.removeAllViews()
-                val presetViews = ArrayList<View>()
+                pinnedBox.removeAllViews()
+                otherBox.removeAllViews()
+                val pinnedViews = ArrayList<View>()
                 if (defaultGlobal != null) {
                     val ck = if (selected == VdFlags.FOLLOW_GLOBAL) IconView(this, IconView.CHECK, 24, false).also { it.tint = Ui.ACCENT } else null
                     val r = settingRowBase("跟随全局（${VdFlags.shortLabel(defaultGlobal)}）", VdFlags.summary(defaultGlobal), ck)
                     r.setOnClickListener {
                         selected = VdFlags.FOLLOW_GLOBAL
-                        mask = if (defaultGlobal >= 0) defaultGlobal else VdFlags.FULL
+                        mask = if (defaultGlobal >= 0) defaultGlobal else VdFlags.HYPEROS_SAFE
                         syncAll()
                     }
-                    presetViews.add(r)
+                    pinnedViews.add(r)
                 }
-                for (pr in VdFlags.PRESETS) {
+                fun presetRow(pr: VdFlags.Preset): View {
                     val isSel = selected == pr.flags
                     val ck = if (isSel) IconView(this, IconView.CHECK, 24, false).also { it.tint = Ui.ACCENT } else null
                     val r = settingRowBase(pr.name, pr.desc, ck)
@@ -1494,9 +1547,11 @@ class MainActivity : Activity() {
                         mask = if (pr.flags >= 0) pr.flags else VdFlags.FULL
                         syncAll()
                     }
-                    presetViews.add(r)
+                    return r
                 }
-                Ui.group(presetBox, presetViews)
+                for (pr in VdFlags.PINNED_PRESETS) pinnedViews.add(presetRow(pr))
+                Ui.group(pinnedBox, pinnedViews)
+                Ui.group(otherBox, VdFlags.OTHER_PRESETS.map { presetRow(it) })
 
                 val showMask = if (selected >= 0) selected else mask
                 for ((bit, sw) in switchRefs) {
@@ -1537,8 +1592,8 @@ class MainActivity : Activity() {
                 onSave(selected)
                 dlg.dismiss()
             }, top = 12)
-            Ui.add(body, Ui.button(this, if (defaultGlobal != null) "恢复跟随全局" else "恢复默认（自动降级）", Ui.Kind.TEXT) {
-                onSave(if (defaultGlobal != null) VdFlags.FOLLOW_GLOBAL else VdFlags.MODE_AUTO)
+            Ui.add(body, Ui.button(this, if (defaultGlobal != null) "恢复跟随全局" else "恢复默认（澎湃OS 防手势冲突）", Ui.Kind.TEXT) {
+                onSave(if (defaultGlobal != null) VdFlags.FOLLOW_GLOBAL else VdFlags.HYPEROS_SAFE)
                 dlg.dismiss()
             }, top = 0)
         }
