@@ -201,4 +201,12 @@ object AppSettings {
     /** Use scrcpy / Ynkcc VirtualDisplay style DisplayManager.createVirtualDisplay + requestDisplayPower. On by default. */
     fun vdUseDisplayManager(c: Context): Boolean = p(c).getBoolean("vd_use_dm", true)
     fun setVdUseDisplayManager(c: Context, on: Boolean) { p(c).edit().putBoolean("vd_use_dm", on).apply() }
+
+    /** Virtual display name or prefix (trailing '_' gets a timestamp suffix, e.g. "Shizuku_VD_"). */
+    const val DEFAULT_VD_NAME = "Shizuku_VD_"
+    fun vdName(c: Context): String = p(c).getString("vd_name", DEFAULT_VD_NAME)?.trim().orEmpty().ifEmpty { DEFAULT_VD_NAME }
+    fun setVdName(c: Context, name: String) {
+        val clean = name.trim().ifEmpty { DEFAULT_VD_NAME }
+        p(c).edit().putString("vd_name", clean).apply()
+    }
 }

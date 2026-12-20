@@ -763,8 +763,9 @@ object Vd {
         val (w, h, dpi) = sizeFor(ctx, landscape, cfg)
         val fallback = AppSettings.vdFlagsFallback(ctx)
         val useDm = AppSettings.vdUseDisplayManager(ctx)
-        val r = try { s.createDisplayWithOptions(w, h, dpi, fps, flags, fallback, useDm) } catch (t: Throwable) { "ERR: $t" }
-        log("createDisplay (useDm=$useDm, want=${VdFlags.describe(flags)}, fallback=$fallback): $r")
+        val name = AppSettings.vdName(ctx)
+        val r = try { s.createDisplayFull(name, w, h, dpi, fps, flags, fallback, useDm) } catch (t: Throwable) { "ERR: $t" }
+        log("createDisplay (name=$name, useDm=$useDm, want=${VdFlags.describe(flags)}, fallback=$fallback): $r")
         var id = -1
         if (r.startsWith("OK:")) {
             id = r.removePrefix("OK:").substringBefore(' ').toIntOrNull() ?: -1
@@ -775,7 +776,7 @@ object Vd {
             }
             refreshInfo()
             if (fps > 0) log("display #$id refresh as Android reports it:\n" +
-                exec("dumpsys display | grep -i hiderlab | cut -c1-400"))
+                exec("dumpsys display | grep -E -i 'hiderlab|Shizuku_VD_|\"VD\"' | cut -c1-400"))
             // The notification service starts once the app is up (see startHost), so its first count is right.
         } else {
             lastCreateError = r.removePrefix("ERR:").trim()

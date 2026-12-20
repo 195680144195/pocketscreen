@@ -41,4 +41,6 @@ interface IVdService {
     String createDisplayWithOptions(int w, int h, int dpi, int fps, int flags, boolean fallback, boolean useDisplayManager) = 20;
     // Live DisplayManagerGlobal / Display diagnostics for one display (or all non-default displays if id < 0).
     String displayDiag(int id) = 21;
+    // Full display creation with configurable name (e.g. "Shizuku_VD_", "VD", "HiderLab").
+    String createDisplayFull(String name, int w, int h, int dpi, int fps, int flags, boolean fallback, boolean useDisplayManager) = 22;
 }

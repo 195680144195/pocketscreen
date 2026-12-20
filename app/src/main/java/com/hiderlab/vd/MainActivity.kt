@@ -2026,6 +2026,64 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showVdNameEditor() {
+        Ui.sheet(this) { body, dlg ->
+            body.addView(Ui.text(this, "虚拟屏名称", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "部分脚本会按名称白名单识别虚拟屏（如 Shizuku_VD_ 或 VD）。以 _ 结尾的名称会自动追加时间戳，避免重名。", 13f, Ui.MUTED), top = 4)
+
+            var cur = AppSettings.vdName(this)
+            val input = EditText(this)
+            input.hint = "例如 Shizuku_VD_ 或 VD"
+            input.isSingleLine = true
+            Ui.styleInput(this, input)
+            input.setText(cur)
+
+            val presets = listOf(
+                Triple("Shizuku_VD_", "VirtualDisplay / 姬塔兼容（默认）", "自动生成 Shizuku_VD_<时间戳>"),
+                Triple("VD", "屏幕分身兼容", "固定名称为 VD"),
+                Triple("HiderLab", "PocketScreen 原版名称", "原版默认名称 HiderLab"),
+            )
+            val presetBox = LinearLayout(this)
+            presetBox.orientation = LinearLayout.VERTICAL
+            Ui.add(body, presetBox, top = 12)
+
+            lateinit var renderNamePresets: () -> Unit
+            renderNamePresets = {
+                presetBox.removeAllViews()
+                Ui.group(presetBox, presets.map { (v, title, desc) ->
+                    val ck = if (cur == v) IconView(this, IconView.CHECK, 24, false).also { it.tint = Ui.ACCENT } else null
+                    settingRowBase("$title ($v)", desc, ck).apply {
+                        setOnClickListener {
+                            cur = v
+                            input.setText(v)
+                            input.setSelection(v.length)
+                            renderNamePresets()
+                        }
+                    }
+                })
+            }
+            renderNamePresets()
+
+            Ui.add(body, Ui.text(this, "自定义名称或前缀", 12f, Ui.MUTED), top = 14)
+            Ui.add(body, input, top = 6)
+
+            Ui.add(body, Ui.button(this, "保存", Ui.Kind.FILLED) {
+                val v = input.text.toString().trim()
+                if (v.isEmpty()) {
+                    Ui.toast(this, "名称不能为空")
+                    return@button
+                }
+                AppSettings.setVdName(this, v)
+                Ui.toast(this, "新建虚拟屏名称已设为：$v")
+                dlg.dismiss()
+            }, top = 14)
+            Ui.add(body, Ui.button(this, "恢复默认 (Shizuku_VD_)", Ui.Kind.TEXT) {
+                AppSettings.setVdName(this, AppSettings.DEFAULT_VD_NAME)
+                dlg.dismiss()
+            }, top = 0)
+        }
+    }
+
     private fun showSettings() {
         Ui.sheet(this, 0.85f) { body, dlg ->
             body.addView(Ui.text(this, "设置", 22f, Ui.TEXT, bold = true))
@@ -2062,6 +2120,10 @@ class MainActivity : Activity() {
                         AppSettings.vdFlags(this),
                         null
                     ) { AppSettings.setVdFlags(this, it) }
+                },
+                settingsRow("虚拟屏名称", "当前：${AppSettings.vdName(this)}（以 _ 结尾自动追加时间戳）") {
+                    dlg.dismiss()
+                    showVdNameEditor()
                 },
                 settingsRefresh(AppSettings.refreshRate(this), null) { AppSettings.setRefreshRate(this, it) },
                 settingsRow("恢复所有应用声音", "取消全部已静音应用的静音状态") {

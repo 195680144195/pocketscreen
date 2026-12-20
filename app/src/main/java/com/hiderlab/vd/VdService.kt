@@ -135,8 +135,21 @@ class VdService : IVdService.Stub() {
         requestedFlags: Int,
         fallback: Boolean,
         useDisplayManager: Boolean
+    ): String = createDisplayFull(AppSettings.DEFAULT_VD_NAME, w, h, dpi, fps, requestedFlags, fallback, useDisplayManager)
+
+    override fun createDisplayFull(
+        name: String?,
+        w: Int,
+        h: Int,
+        dpi: Int,
+        fps: Int,
+        requestedFlags: Int,
+        fallback: Boolean,
+        useDisplayManager: Boolean
     ): String {
         lastError = "" // an old message must not outlive the display it was about
+        val baseName = name?.trim().orEmpty().ifEmpty { AppSettings.DEFAULT_VD_NAME }
+        val resolvedName = if (baseName.endsWith("_")) "$baseName${System.currentTimeMillis()}" else baseName
         val errors = StringBuilder()
         val candidates = if (requestedFlags >= 0) {
             if (fallback) intArrayOf(requestedFlags, VdFlags.VIRTUAL_DISPLAY, VdFlags.FULL, VdFlags.MID, VdFlags.BASE).distinct().toIntArray()
@@ -146,7 +159,7 @@ class VdService : IVdService.Stub() {
         }
         for ((idx, flags) in candidates.withIndex()) {
             try {
-                val vd = create(w, h, dpi, fps, flags, useDisplayManager)
+                val vd = create(resolvedName, w, h, dpi, fps, flags, useDisplayManager)
                 displays[vd.id] = vd
                 // Power on the virtual display (fixes Android 15+ STATE_OFF / not-ready secondary display).
                 val pwr = requestDisplayPower(vd.id, true)
@@ -156,7 +169,7 @@ class VdService : IVdService.Stub() {
                 // Let non-resizable apps open on a secondary display.
                 run("settings put global force_resizable_activities 1")
                 val fellBack = requestedFlags >= 0 && idx > 0
-                return "OK:${vd.id} (engine=${vd.engine}, flags=${VdFlags.hex(flags)}, dec=$flags${if (fellBack) ", fallback=1" else ""}, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, pwr=$pwr, wake=$wake)"
+                return "OK:${vd.id} (name=$resolvedName, engine=${vd.engine}, flags=${VdFlags.hex(flags)}, dec=$flags${if (fellBack) ", fallback=1" else ""}, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, pwr=$pwr, wake=$wake)"
             } catch (t: Throwable) {
                 errors.append("flags=").append(VdFlags.hex(flags)).append(" (").append(flags).append("): ")
                     .append(Log.getStackTraceString(unwrap(t)).take(900)).append('\n')
@@ -645,7 +658,7 @@ class VdService : IVdService.Stub() {
 
     @Volatile private var rateApplied = false
 
-    private fun create(w: Int, h: Int, dpi: Int, fps: Int, flags: Int, useDisplayManager: Boolean): VD {
+    private fun create(name: String, w: Int, h: Int, dpi: Int, fps: Int, flags: Int, useDisplayManager: Boolean): VD {
         val thread = HandlerThread("vd-reader").also { it.start(); try { android.os.Process.setThreadPriority(it.threadId, android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) } catch (_: Throwable) {} }
         val reader = try {
             ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
@@ -661,11 +674,11 @@ class VdService : IVdService.Stub() {
             if (useDisplayManager) {
                 val ctx = shellContext()
                 if (ctx != null) {
-                    return createViaDisplayManager(ctx, w, h, dpi, fps, flags, reader, thread)
+                    return createViaDisplayManager(ctx, name, w, h, dpi, fps, flags, reader, thread)
                 }
                 Log.w("VdService", "shellContext unavailable, falling back to raw IDisplayManager")
             }
-            return createViaRawIdm(w, h, dpi, fps, flags, reader, thread)
+            return createViaRawIdm(name, w, h, dpi, fps, flags, reader, thread)
         } catch (e: Throwable) {
             try { reader.close() } catch (_: Throwable) {}
             thread.quitSafely()
@@ -676,6 +689,7 @@ class VdService : IVdService.Stub() {
     /** Creates a VirtualDisplay via standard DisplayManager(ShellContext), matching scrcpy / Ynkcc VirtualDisplay. */
     private fun createViaDisplayManager(
         ctx: Context,
+        name: String,
         w: Int,
         h: Int,
         dpi: Int,
@@ -687,7 +701,6 @@ class VdService : IVdService.Stub() {
         val dmCtor = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
         dmCtor.isAccessible = true
         val dm = dmCtor.newInstance(ctx)
-        val name = "HiderLab_${System.currentTimeMillis() % 100000}"
         rateApplied = fps == 60
         val vd: VirtualDisplay = if (fps > 0 && fps != 60 && Build.VERSION.SDK_INT >= 34) {
             val intT = Int::class.javaPrimitiveType
@@ -722,6 +735,7 @@ class VdService : IVdService.Stub() {
 
     /** Original PocketScreen path: directly invokes IDisplayManager.createVirtualDisplay. */
     private fun createViaRawIdm(
+        name: String,
         w: Int,
         h: Int,
         dpi: Int,
@@ -741,7 +755,7 @@ class VdService : IVdService.Stub() {
         val intT = Int::class.javaPrimitiveType
         val bClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
         val builder = bClass.getConstructor(String::class.java, intT, intT, intT)
-            .newInstance("HiderLab", w, h, dpi)
+            .newInstance(name, w, h, dpi)
         bClass.getMethod("setFlags", intT).invoke(builder, flags)
         bClass.getMethod("setSurface", Surface::class.java).invoke(builder, surface)
         rateApplied = fps == 60
