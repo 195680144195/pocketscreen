@@ -97,6 +97,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private lateinit var mMute: BubbleView
     private lateinit var mTouch: BubbleView
     private lateinit var mMacro: BubbleView
+    private lateinit var mKb: BubbleView
     private lateinit var mTaps: BubbleView
     private lateinit var mLock: BubbleView
     /** Closes the opened bubbles once they have been left alone for the time set in Settings. */
@@ -303,6 +304,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             // Only on the shown -> hidden change, so a keyboard that is still opening isn't cancelled.
             if (wasVisible && !visible && ::sv.isInitialized && suppressKb) setEditor(false)
             if (::kbIcon.isInitialized) kbIcon.tint = if (visible) Ui.ACCENT else Ui.TEXT
+            refreshMenu()
         }, edgeToEdge = { fullscreen }, sides = false, onInsets = { ins ->
             sidesFor(ins)
             // For the debug log only: when do the system bars show up?
@@ -594,6 +596,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun setKb(on: Boolean) {
         kbVisible = on
         kbIcon.tint = if (on) Ui.ACCENT else Ui.TEXT
+        refreshMenu()
     }
 
     // ---- leaving: only via the arrow ----
@@ -1063,7 +1066,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
 
     /** Makes each opened bubble show the current state: slashed when off, the closed padlock when locked, and so on. */
     private fun refreshMenu() {
-        if (menuItems.size < 7) return // not all built yet
+        if (menuItems.size < 8) return // not all built yet
         // On: the app's green, as in the green pills (the bubble itself and the icon). Off: white on the dark bubble.
         val size = bubble.layoutParams.width
         fun style(v: BubbleView, active: Boolean) {
@@ -1078,6 +1081,8 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
         style(mTouch, touchEnabled)
         mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
+        style(mKb, kbVisible)
+        mKb.contentDescription = if (kbVisible) "Hide keyboard" else "Show keyboard"
         style(mTaps, showTaps)
         mTaps.contentDescription = if (showTaps) "Hide taps" else "Show taps"
         mLock.setKind(if (uiLocked) IconView.LOCK else IconView.UNLOCK)
@@ -1220,6 +1225,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         mFps = item(IconView.FPS, "Show stats") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "Stats shown" else "Stats hidden") }
         mMute = item(IconView.VOLUME, "Mute audio") { val was = muted; toggleMute(); if (muted != was) Ui.toast(this, if (muted) "Audio muted" else "Audio unmuted") }
         mTouch = item(IconView.TOUCH, "Touch input") { val was = touchEnabled; toggleTouch(); if (touchEnabled != was) Ui.toast(this, if (touchEnabled) "Touch input on" else "Touch input off") }
+        mKb = item(IconView.KEYBOARD, "Show keyboard") { toggleKeyboard() }
         mMacro = item(IconView.MACRO, "Macro") { val was = macroUi?.isOpen() == true; openMacro(); val now = macroUi?.isOpen() == true; if (now != was) Ui.toast(this, if (now) "Macro shown" else "Macro hidden") }
         mTaps = item(IconView.TAPS, "Show taps") { toggleTaps(); Ui.toast(this, if (showTaps) "Taps shown" else "Taps hidden") }
         mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }

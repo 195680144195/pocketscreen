@@ -87,6 +87,7 @@ class BubbleView(ctx: Context, private var kind: Int, private var sizeDp: Int) :
             IconView.LOCK -> R.drawable.ic_b_lock
             IconView.UNLOCK -> R.drawable.ic_b_unlock
             IconView.MACRO -> R.drawable.ic_b_macro
+            IconView.KEYBOARD -> R.drawable.ic_b_keyboard
             IconView.VOLUME -> R.drawable.ic_b_volume
             IconView.MUTED -> R.drawable.ic_b_muted
             else -> R.drawable.ic_b_bubble
