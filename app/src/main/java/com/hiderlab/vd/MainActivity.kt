@@ -724,7 +724,34 @@ class MainActivity : Activity() {
                 }
             }
             Ui.add(body, Ui.text(this, info.trim(), 13f, Ui.MUTED), top = 12)
-            Ui.add(body, Ui.button(this, "关闭", Ui.Kind.FILLED) { dlg.dismiss() }, top = 16)
+            Ui.add(body, Ui.button(this, "查看系统底层诊断 (DisplayInfo)", Ui.Kind.TONAL) {
+                dlg.dismiss()
+                showDisplayDiagSheet(d.id)
+            }, top = 14)
+            Ui.add(body, Ui.button(this, "关闭", Ui.Kind.FILLED) { dlg.dismiss() }, top = 8)
+        }
+    }
+
+    private fun showDisplayDiagSheet(displayId: Int) {
+        Ui.sheet(this, 0.85f) { body, dlg ->
+            body.addView(Ui.text(this, if (displayId >= 0) "虚拟屏 #$displayId 系统诊断" else "全部副屏系统诊断", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "显示系统层的 Display 状态、Flags、显示组与 SurfaceFlinger 信息。", 13f, Ui.MUTED), top = 4)
+            val scroll = ScrollView(this)
+            scroll.isVerticalScrollBarEnabled = true
+            val tv = Ui.text(this, "正在读取系统信息…", 11.5f, Ui.TEXT)
+            tv.setTextIsSelectable(true)
+            scroll.addView(tv)
+            Ui.add(body, scroll, top = 10, h = 0, weight = 1f)
+            bg {
+                val diag = Vd.displayDiag(displayId)
+                runOnUiThread { if (dlg.isShowing) tv.text = diag }
+            }
+            Ui.add(body, Ui.button(this, "复制诊断信息", Ui.Kind.FILLED) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("PocketScreen Diag", tv.text))
+                Ui.toast(this, "已复制到剪贴板")
+            }, top = 12)
+            Ui.add(body, Ui.button(this, "关闭", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
@@ -1418,16 +1445,21 @@ class MainActivity : Activity() {
             }
             Ui.group(flagBox, flagRows)
 
-            // 4. 失败自动降级开关（全局配置内提供）
+            // 4. 创建引擎与容错策略（全局配置内提供）
             if (defaultGlobal == null) {
-                Ui.add(col, Ui.sectionLabel(this, "容错策略"), top = 20)
+                Ui.add(col, Ui.sectionLabel(this, "创建引擎与容错策略"), top = 20)
                 val fbBox = LinearLayout(this)
                 fbBox.orientation = LinearLayout.VERTICAL
                 Ui.add(col, fbBox, top = 8)
                 Ui.group(fbBox, listOf(
                     settingsToggle(
+                        "使用 DisplayManager 标准引擎",
+                        "开启（推荐）：走 DisplayManager 标准接口并调用 requestDisplayPower 主动点亮虚拟屏（同 Ynkcc/VirtualDisplay 与 scrcpy）；关闭：走原版裸调 IDisplayManager 链路。",
+                        AppSettings.vdUseDisplayManager(this)
+                    ) { AppSettings.setVdUseDisplayManager(this, it) },
+                    settingsToggle(
                         "创建失败时自动降级",
-                        "开启：自定义标志被系统拒绝时，自动依次回退到 FULL → MID → BASE 并弹出提示；关闭：直接展示系统完整报错，方便排查具体哪项不兼容。",
+                        "开启：自定义标志被系统拒绝时，自动依次回退到 0x7FCB → FULL → MID → BASE 并弹出提示；关闭：直接展示系统完整报错，方便排查具体哪项不兼容。",
                         AppSettings.vdFlagsFallback(this)
                     ) { AppSettings.setVdFlagsFallback(this, it) }
                 ))
@@ -2087,6 +2119,10 @@ class MainActivity : Activity() {
             dbgBox.orientation = LinearLayout.VERTICAL
             fun showDbgRows(on: Boolean) { dbgBox.visibility = if (on) View.VISIBLE else View.GONE }
             section("调试", listOf(
+                settingsRow("查看全部副屏系统诊断", "读取系统所有副屏的 state、flags、DisplayInfo 与 SurfaceFlinger 信息") {
+                    dlg.dismiss()
+                    showDisplayDiagSheet(-1)
+                },
                 settingsToggle("调试日志", "将运行与虚拟屏创建日志写入本地文件，默认关闭。", Debug.enabled(this)) {
                     Debug.setEnabled(this, it)
                     showDbgRows(it)

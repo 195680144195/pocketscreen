@@ -197,4 +197,8 @@ object AppSettings {
     /** When custom virtual display flags fail to create a display, fall back to FULL -> MID -> BASE automatically. */
     fun vdFlagsFallback(c: Context): Boolean = p(c).getBoolean("vd_flags_fallback", true)
     fun setVdFlagsFallback(c: Context, on: Boolean) { p(c).edit().putBoolean("vd_flags_fallback", on).apply() }
+
+    /** Use scrcpy / Ynkcc VirtualDisplay style DisplayManager.createVirtualDisplay + requestDisplayPower. On by default. */
+    fun vdUseDisplayManager(c: Context): Boolean = p(c).getBoolean("vd_use_dm", true)
+    fun setVdUseDisplayManager(c: Context, on: Boolean) { p(c).edit().putBoolean("vd_use_dm", on).apply() }
 }

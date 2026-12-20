@@ -134,6 +134,8 @@ object Vd {
 
     fun exec(cmd: String): String = try { service?.exec(cmd) ?: "ERR: not connected" } catch (t: Throwable) { "ERR: $t" }
 
+    fun displayDiag(id: Int = -1): String = try { service?.displayDiag(id) ?: "ERR: 服务未连接" } catch (t: Throwable) { "ERR: $t" }
+
     fun tasks(display: Int): List<Pair<Int, String>> {
         val raw = try { service?.tasksOn(display) ?: "" } catch (t: Throwable) { "" }
         if (raw.startsWith("ERR")) { log(raw); return emptyList() }
@@ -760,8 +762,9 @@ object Vd {
         lastCreateNote = ""
         val (w, h, dpi) = sizeFor(ctx, landscape, cfg)
         val fallback = AppSettings.vdFlagsFallback(ctx)
-        val r = try { s.createDisplayWithFlags(w, h, dpi, fps, flags, fallback) } catch (t: Throwable) { "ERR: $t" }
-        log("createDisplay (want=${VdFlags.describe(flags)}, fallback=$fallback): $r")
+        val useDm = AppSettings.vdUseDisplayManager(ctx)
+        val r = try { s.createDisplayWithOptions(w, h, dpi, fps, flags, fallback, useDm) } catch (t: Throwable) { "ERR: $t" }
+        log("createDisplay (useDm=$useDm, want=${VdFlags.describe(flags)}, fallback=$fallback): $r")
         var id = -1
         if (r.startsWith("OK:")) {
             id = r.removePrefix("OK:").substringBefore(' ').toIntOrNull() ?: -1

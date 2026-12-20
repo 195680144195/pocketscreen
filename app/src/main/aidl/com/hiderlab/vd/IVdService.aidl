@@ -37,4 +37,8 @@ interface IVdService {
     // flags: -1 = auto fallback (FULL -> MID -> BASE); >= 0 = custom bitmask.
     // fallback: if true and custom flags fail, fall back to FULL -> MID -> BASE.
     String createDisplayWithFlags(int w, int h, int dpi, int fps, int flags, boolean fallback) = 19;
+    // Same as createDisplayWithFlags, with explicit choice of DisplayManager (scrcpy/VirtualDisplay style) vs raw IDisplayManager.
+    String createDisplayWithOptions(int w, int h, int dpi, int fps, int flags, boolean fallback, boolean useDisplayManager) = 20;
+    // Live DisplayManagerGlobal / Display diagnostics for one display (or all non-default displays if id < 0).
+    String displayDiag(int id) = 21;
 }

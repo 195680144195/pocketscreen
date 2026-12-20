@@ -1,14 +1,23 @@
 package com.hiderlab.vd
 
+import android.annotation.SuppressLint
+import android.content.AttributionSource
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.os.Binder
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Parcel
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
@@ -16,6 +25,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceControl
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -29,6 +39,54 @@ import kotlin.system.exitProcess
  */
 class VdService : IVdService.Stub() {
 
+    init {
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                HiddenApiBypass.addHiddenApiExemptions("")
+            } catch (t: Throwable) {
+                Log.w("VdService", "HiddenApiBypass failed: $t")
+            }
+        }
+    }
+
+    @SuppressLint("NewApi")
+    private class ShellContext(base: Context) : ContextWrapper(base) {
+        override fun getPackageName(): String = "com.android.shell"
+        override fun getOpPackageName(): String = "com.android.shell"
+        override fun getApplicationContext(): Context = this
+        override fun createPackageContext(packageName: String?, flags: Int): Context = this
+        override fun getDeviceId(): Int = 0
+        override fun getAttributionSource(): AttributionSource =
+            AttributionSource.Builder(Process.SHELL_UID).setPackageName("com.android.shell").build()
+    }
+
+    @Volatile private var cachedShellContext: Context? = null
+
+    private fun shellContext(): Context? {
+        cachedShellContext?.let { return it }
+        return try {
+            val atClass = Class.forName("android.app.ActivityThread")
+            var at = try { atClass.getMethod("currentActivityThread").invoke(null) } catch (_: Throwable) { null }
+            if (at == null) {
+                val ctor = atClass.getDeclaredConstructor()
+                ctor.isAccessible = true
+                at = ctor.newInstance()
+                try {
+                    atClass.getDeclaredField("sCurrentActivityThread").apply { isAccessible = true }.set(null, at)
+                } catch (_: Throwable) {}
+                try {
+                    atClass.getDeclaredField("mSystemThread").apply { isAccessible = true }.setBoolean(at, true)
+                } catch (_: Throwable) {}
+            }
+            val sysCtx = atClass.getDeclaredMethod("getSystemContext").apply { isAccessible = true }.invoke(at) as? Context
+                ?: return null
+            ShellContext(sysCtx).also { cachedShellContext = it }
+        } catch (t: Throwable) {
+            Log.w("VdService", "shellContext failed: ${unwrap(t)}")
+            null
+        }
+    }
+
     private class VD(
         val id: Int,
         val w: Int,
@@ -38,8 +96,10 @@ class VdService : IVdService.Stub() {
         val flags: Int,
         val reader: ImageReader,
         val thread: HandlerThread,
-        val dm: Any,
-        val cb: Any
+        val virtualDisplay: VirtualDisplay?,
+        val dm: Any?,
+        val cb: Any?,
+        val engine: String
     ) {
         var viewerSurface: Surface? = null
         /** Keeps this display's power group awake; see [keepAwake]. */
@@ -62,34 +122,87 @@ class VdService : IVdService.Stub() {
     }
 
     override fun createDisplay(w: Int, h: Int, dpi: Int, fps: Int): String =
-        createDisplayWithFlags(w, h, dpi, fps, VdFlags.MODE_AUTO, true)
+        createDisplayWithOptions(w, h, dpi, fps, VdFlags.MODE_AUTO, true, true)
 
-    override fun createDisplayWithFlags(w: Int, h: Int, dpi: Int, fps: Int, requestedFlags: Int, fallback: Boolean): String {
+    override fun createDisplayWithFlags(w: Int, h: Int, dpi: Int, fps: Int, requestedFlags: Int, fallback: Boolean): String =
+        createDisplayWithOptions(w, h, dpi, fps, requestedFlags, fallback, true)
+
+    override fun createDisplayWithOptions(
+        w: Int,
+        h: Int,
+        dpi: Int,
+        fps: Int,
+        requestedFlags: Int,
+        fallback: Boolean,
+        useDisplayManager: Boolean
+    ): String {
         lastError = "" // an old message must not outlive the display it was about
         val errors = StringBuilder()
         val candidates = if (requestedFlags >= 0) {
-            if (fallback) intArrayOf(requestedFlags, VdFlags.FULL, VdFlags.MID, VdFlags.BASE).distinct().toIntArray()
+            if (fallback) intArrayOf(requestedFlags, VdFlags.VIRTUAL_DISPLAY, VdFlags.FULL, VdFlags.MID, VdFlags.BASE).distinct().toIntArray()
             else intArrayOf(requestedFlags)
         } else {
             intArrayOf(VdFlags.FULL, VdFlags.MID, VdFlags.BASE)
         }
         for ((idx, flags) in candidates.withIndex()) {
             try {
-                val vd = create(w, h, dpi, fps, flags)
+                val vd = create(w, h, dpi, fps, flags, useDisplayManager)
                 displays[vd.id] = vd
+                // Power on the virtual display (fixes Android 15+ STATE_OFF / not-ready secondary display).
+                val pwr = requestDisplayPower(vd.id, true)
                 // Keep apps on this display from raising the keyboard on the phone's main screen.
                 hideImeOnDisplay(vd.id)
                 val wake = keepAwake(vd)
                 // Let non-resizable apps open on a secondary display.
                 run("settings put global force_resizable_activities 1")
                 val fellBack = requestedFlags >= 0 && idx > 0
-                return "OK:${vd.id} (flags=${VdFlags.hex(flags)}, dec=$flags${if (fellBack) ", fallback=1" else ""}, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, wake=$wake)"
+                return "OK:${vd.id} (engine=${vd.engine}, flags=${VdFlags.hex(flags)}, dec=$flags${if (fellBack) ", fallback=1" else ""}, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, pwr=$pwr, wake=$wake)"
             } catch (t: Throwable) {
                 errors.append("flags=").append(VdFlags.hex(flags)).append(" (").append(flags).append("): ")
                     .append(Log.getStackTraceString(unwrap(t)).take(900)).append('\n')
             }
         }
         return "ERR:\n$errors"
+    }
+
+    override fun displayDiag(id: Int): String = try {
+        val sb = StringBuilder()
+        val dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val dmg = dmgClass.getMethod("getInstance").invoke(null)!!
+        val ids: IntArray = if (id >= 0) intArrayOf(id) else {
+            (dmgClass.getMethod("getDisplayIds").invoke(dmg) as? IntArray)
+                ?.filter { it != Display.DEFAULT_DISPLAY }?.toIntArray() ?: intArrayOf()
+        }
+        val getInfo = dmgClass.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+        val getReal = try { dmgClass.getMethod("getRealDisplay", Int::class.javaPrimitiveType) } catch (_: Throwable) { null }
+        sb.appendLine("Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        if (ids.isEmpty()) sb.appendLine("当前系统未检测到任何副屏。")
+        for (did in ids) {
+            val owned = displays[did]
+            val info = try { getInfo.invoke(dmg, did) } catch (t: Throwable) { "ERR: ${unwrap(t)}" }
+            val realDisp = try { getReal?.invoke(dmg, did) as? Display } catch (_: Throwable) { null }
+            val stateStr = when (realDisp?.state) {
+                Display.STATE_ON -> "STATE_ON"
+                Display.STATE_OFF -> "STATE_OFF"
+                Display.STATE_DOZE -> "STATE_DOZE"
+                Display.STATE_DOZE_SUSPEND -> "STATE_DOZE_SUSPEND"
+                Display.STATE_UNKNOWN -> "STATE_UNKNOWN"
+                null -> "null"
+                else -> "state=${realDisp.state}"
+            }
+            sb.appendLine("=== Display #$did ${if (owned != null) "[PocketScreen ${owned.engine}, reqFlags=${VdFlags.hex(owned.flags)}]" else "[外部副屏]"} ===")
+            sb.appendLine("isValid=${realDisp?.isValid}, state=$stateStr, displayFlags=${realDisp?.flags?.let { VdFlags.hex(it) }}")
+            sb.appendLine("DisplayInfo: $info")
+            sb.appendLine()
+        }
+        val sf = run("dumpsys SurfaceFlinger --displays | grep -E 'Display |hwcId|virtual|name=|activeMode|layerStack|powerMode' | head -60").trim()
+        if (sf.isNotEmpty()) {
+            sb.appendLine("=== SurfaceFlinger --displays ===")
+            sb.appendLine(sf)
+        }
+        sb.toString().take(12000)
+    } catch (t: Throwable) {
+        "ERR: ${unwrap(t)}"
     }
 
     /**
@@ -276,13 +389,36 @@ class VdService : IVdService.Stub() {
     private fun swapSurface(id: Int, s: Surface?) {
         val vd = displays[id] ?: error("no such display")
         val target = s ?: vd.reader.surface
-        val m = Class.forName("android.hardware.display.IDisplayManager").methods
-            .firstOrNull { it.name == "setVirtualDisplaySurface" }
-            ?: error("setVirtualDisplaySurface not found")
-        m.invoke(vd.dm, vd.cb, target)
+        if (vd.virtualDisplay != null) {
+            vd.virtualDisplay.surface = target
+        } else {
+            val m = Class.forName("android.hardware.display.IDisplayManager").methods
+                .firstOrNull { it.name == "setVirtualDisplaySurface" }
+                ?: error("setVirtualDisplaySurface not found")
+            m.invoke(vd.dm, vd.cb, target)
+        }
+        requestDisplayPower(id, true)
         val old = vd.viewerSurface
         vd.viewerSurface = s
         if (old != null && old !== s) try { old.release() } catch (_: Throwable) {}
+    }
+
+    /** Android 15+: explicitly power on the virtual display so Display.state becomes STATE_ON. */
+    private fun requestDisplayPower(id: Int, on: Boolean): String = try {
+        val dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val dmg = dmgClass.getMethod("getInstance").invoke(null)!!
+        val m = try {
+            dmgClass.getDeclaredMethod("requestDisplayPower", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+        } catch (_: Throwable) {
+            dmgClass.getMethod("requestDisplayPower", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+        }
+        m.isAccessible = true
+        val ok = m.invoke(dmg, id, on)
+        "ok($ok)"
+    } catch (t: Throwable) {
+        val why = unwrap(t).toString().take(120)
+        Log.w("VdService", "requestDisplayPower($id, $on) failed: $why")
+        "skip($why)"
     }
 
     // ---- input injection (targets one hidden display) ----
@@ -509,7 +645,7 @@ class VdService : IVdService.Stub() {
 
     @Volatile private var rateApplied = false
 
-    private fun create(w: Int, h: Int, dpi: Int, fps: Int, flags: Int): VD {
+    private fun create(w: Int, h: Int, dpi: Int, fps: Int, flags: Int, useDisplayManager: Boolean): VD {
         val thread = HandlerThread("vd-reader").also { it.start(); try { android.os.Process.setThreadPriority(it.threadId, android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY) } catch (_: Throwable) {} }
         val reader = try {
             ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
@@ -521,68 +657,131 @@ class VdService : IVdService.Stub() {
             reader.setOnImageAvailableListener({ rd ->
                 try { rd.acquireLatestImage()?.close() } catch (_: Throwable) {}
             }, Handler(thread.looper))
-            val surface: Surface = reader.surface
 
-            val binder = Class.forName("android.os.ServiceManager")
-                .getMethod("getService", String::class.java).invoke(null, "display") as IBinder
-            val dmClass = Class.forName("android.hardware.display.IDisplayManager")
-            val dmI = Class.forName("android.hardware.display.IDisplayManager\$Stub")
-                .getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
-
-            val intT = Int::class.javaPrimitiveType
-            val bClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
-            val builder = bClass.getConstructor(String::class.java, intT, intT, intT)
-                .newInstance("HiderLab", w, h, dpi)
-            bClass.getMethod("setFlags", intT).invoke(builder, flags)
-            bClass.getMethod("setSurface", Surface::class.java).invoke(builder, surface)
-            // Refresh rate of the display itself (Android 14+). Android rounds it to a divisor of the
-            // phone's own rate; 0 leaves it at Android's default, which is 60. Asking for exactly 60 is
-            // skipped: it is the default anyway, and explicitly requesting it made games choppy.
-            rateApplied = fps == 60 // 60 is the default, nothing to apply
-            if (fps > 0 && fps != 60) {
-                try {
-                    bClass.getMethod("setRequestedRefreshRate", Float::class.javaPrimitiveType)
-                        .invoke(builder, fps.toFloat())
-                    rateApplied = true
-                } catch (t: Throwable) {
-                    Log.w("VdService", "setRequestedRefreshRate unavailable: $t")
+            if (useDisplayManager) {
+                val ctx = shellContext()
+                if (ctx != null) {
+                    return createViaDisplayManager(ctx, w, h, dpi, fps, flags, reader, thread)
                 }
+                Log.w("VdService", "shellContext unavailable, falling back to raw IDisplayManager")
             }
-            val config = bClass.getMethod("build").invoke(builder)
-
-            val cbIface = Class.forName("android.hardware.display.IVirtualDisplayCallback")
-            val binderObj = object : Binder() {
-                override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean = true
-            }
-            val handler = InvocationHandler { _, m, _ ->
-                when (m.name) {
-                    "asBinder" -> binderObj
-                    "hashCode" -> 1
-                    "equals" -> false
-                    "toString" -> "cb"
-                    // The system tells us when it pauses/stops a display. Keep a note, so a blank
-                    // display can be traced to the system rather than guessed at.
-                    "onPaused", "onResumed", "onStopped" -> {
-                        val note = "display callback ${m.name} (${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())})"
-                        Log.w("VdService", note)
-                        null
-                    }
-                    else -> null
-                }
-            }
-            val cbProxy = Proxy.newProxyInstance(cbIface.classLoader, arrayOf(cbIface), handler)
-
-            val m = dmClass.methods.firstOrNull { it.name == "createVirtualDisplay" }
-                ?: error("IDisplayManager.createVirtualDisplay not found")
-            if (m.parameterCount != 4) error("Unexpected signature: $m")
-            val id = m.invoke(dmI, config, cbProxy, null, "com.android.shell") as Int
-            if (id < 0) error("createVirtualDisplay returned $id")
-            return VD(id, w, h, dpi, fps, flags, reader, thread, dmI, cbProxy)
+            return createViaRawIdm(w, h, dpi, fps, flags, reader, thread)
         } catch (e: Throwable) {
             try { reader.close() } catch (_: Throwable) {}
             thread.quitSafely()
             throw e
         }
+    }
+
+    /** Creates a VirtualDisplay via standard DisplayManager(ShellContext), matching scrcpy / Ynkcc VirtualDisplay. */
+    private fun createViaDisplayManager(
+        ctx: Context,
+        w: Int,
+        h: Int,
+        dpi: Int,
+        fps: Int,
+        flags: Int,
+        reader: ImageReader,
+        thread: HandlerThread
+    ): VD {
+        val dmCtor = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+        dmCtor.isAccessible = true
+        val dm = dmCtor.newInstance(ctx)
+        val name = "HiderLab_${System.currentTimeMillis() % 100000}"
+        rateApplied = fps == 60
+        val vd: VirtualDisplay = if (fps > 0 && fps != 60 && Build.VERSION.SDK_INT >= 34) {
+            val intT = Int::class.javaPrimitiveType
+            val bClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
+            val builder = bClass.getConstructor(String::class.java, intT, intT, intT).newInstance(name, w, h, dpi)
+            bClass.getMethod("setFlags", intT).invoke(builder, flags)
+            bClass.getMethod("setSurface", Surface::class.java).invoke(builder, reader.surface)
+            try {
+                bClass.getMethod("setRequestedRefreshRate", Float::class.javaPrimitiveType).invoke(builder, fps.toFloat())
+                rateApplied = true
+            } catch (t: Throwable) {
+                Log.w("VdService", "setRequestedRefreshRate unavailable: $t")
+            }
+            val config = bClass.getMethod("build").invoke(builder)
+            val m = DisplayManager::class.java.getMethod(
+                "createVirtualDisplay",
+                Class.forName("android.hardware.display.VirtualDisplayConfig")
+            )
+            (m.invoke(dm, config) as? VirtualDisplay)
+                ?: error("DisplayManager.createVirtualDisplay(config) returned null")
+        } else {
+            dm.createVirtualDisplay(name, w, h, dpi, reader.surface, flags)
+                ?: error("DisplayManager.createVirtualDisplay returned null")
+        }
+        val id = vd.display.displayId
+        if (id < 0) {
+            try { vd.release() } catch (_: Throwable) {}
+            error("DisplayManager returned invalid id $id")
+        }
+        return VD(id, w, h, dpi, fps, flags, reader, thread, vd, null, null, "DM")
+    }
+
+    /** Original PocketScreen path: directly invokes IDisplayManager.createVirtualDisplay. */
+    private fun createViaRawIdm(
+        w: Int,
+        h: Int,
+        dpi: Int,
+        fps: Int,
+        flags: Int,
+        reader: ImageReader,
+        thread: HandlerThread
+    ): VD {
+        val surface: Surface = reader.surface
+
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java).invoke(null, "display") as IBinder
+        val dmClass = Class.forName("android.hardware.display.IDisplayManager")
+        val dmI = Class.forName("android.hardware.display.IDisplayManager\$Stub")
+            .getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+
+        val intT = Int::class.javaPrimitiveType
+        val bClass = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
+        val builder = bClass.getConstructor(String::class.java, intT, intT, intT)
+            .newInstance("HiderLab", w, h, dpi)
+        bClass.getMethod("setFlags", intT).invoke(builder, flags)
+        bClass.getMethod("setSurface", Surface::class.java).invoke(builder, surface)
+        rateApplied = fps == 60
+        if (fps > 0 && fps != 60) {
+            try {
+                bClass.getMethod("setRequestedRefreshRate", Float::class.javaPrimitiveType)
+                    .invoke(builder, fps.toFloat())
+                rateApplied = true
+            } catch (t: Throwable) {
+                Log.w("VdService", "setRequestedRefreshRate unavailable: $t")
+            }
+        }
+        val config = bClass.getMethod("build").invoke(builder)
+
+        val cbIface = Class.forName("android.hardware.display.IVirtualDisplayCallback")
+        val binderObj = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean = true
+        }
+        val handler = InvocationHandler { _, m, _ ->
+            when (m.name) {
+                "asBinder" -> binderObj
+                "hashCode" -> 1
+                "equals" -> false
+                "toString" -> "cb"
+                "onPaused", "onResumed", "onStopped" -> {
+                    val note = "display callback ${m.name} (${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())})"
+                    Log.w("VdService", note)
+                    null
+                }
+                else -> null
+            }
+        }
+        val cbProxy = Proxy.newProxyInstance(cbIface.classLoader, arrayOf(cbIface), handler)
+
+        val m = dmClass.methods.firstOrNull { it.name == "createVirtualDisplay" }
+            ?: error("IDisplayManager.createVirtualDisplay not found")
+        if (m.parameterCount != 4) error("Unexpected signature: $m")
+        val id = m.invoke(dmI, config, cbProxy, null, "com.android.shell") as Int
+        if (id < 0) error("createVirtualDisplay returned $id")
+        return VD(id, w, h, dpi, fps, flags, reader, thread, null, dmI, cbProxy, "IDM")
     }
 
     /**
@@ -639,11 +838,16 @@ class VdService : IVdService.Stub() {
 
     private fun cleanup(vd: VD) {
         releaseAwake(vd)
-        try {
-            Class.forName("android.hardware.display.IDisplayManager")
-                .getMethod("releaseVirtualDisplay", Class.forName("android.hardware.display.IVirtualDisplayCallback"))
-                .invoke(vd.dm, vd.cb)
-        } catch (_: Throwable) {}
+        if (vd.virtualDisplay != null) {
+            try { vd.virtualDisplay.surface = null } catch (_: Throwable) {}
+            try { vd.virtualDisplay.release() } catch (_: Throwable) {}
+        } else {
+            try {
+                Class.forName("android.hardware.display.IDisplayManager")
+                    .getMethod("releaseVirtualDisplay", Class.forName("android.hardware.display.IVirtualDisplayCallback"))
+                    .invoke(vd.dm, vd.cb)
+            } catch (_: Throwable) {}
+        }
         try { vd.viewerSurface?.release() } catch (_: Throwable) {}
         try { vd.reader.close() } catch (_: Throwable) {}
         try { vd.thread.quitSafely() } catch (_: Throwable) {}

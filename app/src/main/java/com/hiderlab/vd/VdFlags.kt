@@ -34,6 +34,10 @@ object VdFlags {
     const val MID = BASE or TRUSTED or OWN_DISPLAY_GROUP or ALWAYS_UNLOCKED
     const val FULL = MID or OWN_FOCUS or DEVICE_DISPLAY_GROUP
 
+    /** Ynkcc/VirtualDisplay 默认标志组合（0x7FCB）：开系统装饰与禁触控反馈，关 DEVICE_DISPLAY_GROUP。 */
+    const val VIRTUAL_DISPLAY = BASE or SHOULD_SHOW_SYSTEM_DECORATIONS or TRUSTED or OWN_DISPLAY_GROUP or
+        ALWAYS_UNLOCKED or TOUCH_FEEDBACK_DISABLED or OWN_FOCUS
+
     /** 类似 scrcpy --new-display 的标志组合（去掉 PRESENTATION 与 DEVICE_DISPLAY_GROUP）。 */
     const val SCRCPY = PUBLIC or OWN_CONTENT_ONLY or SUPPORTS_TOUCH or ROTATES_WITH_CONTENT or
         DESTROY_CONTENT_ON_REMOVAL or TRUSTED or OWN_DISPLAY_GROUP or ALWAYS_UNLOCKED or OWN_FOCUS
@@ -78,6 +82,7 @@ object VdFlags {
 
     val PRESETS = listOf(
         Preset("auto", "自动降级（原版默认）", "依次尝试 FULL → MID → BASE，兼容大多数机型", MODE_AUTO),
+        Preset("virtual_display", "VirtualDisplay 兼容（推荐）", "与 Ynkcc/VirtualDisplay 默认完全一致：含系统装饰、无设备显示组（${hex(VIRTUAL_DISPLAY)}）", VIRTUAL_DISPLAY),
         Preset("full", "完整隔离（FULL）", "启用独立显示组、独立焦点与设备显示组（${hex(FULL)}）", FULL),
         Preset("mid", "中级兼容（MID）", "关闭独立焦点与设备显示组，保留受信任与独立组（${hex(MID)}）", MID),
         Preset("shared", "共享显示组（同主屏组）", "关闭独立显示组与设备组，保留受信任与始终解锁（${hex(SHARED_GROUP)}）", SHARED_GROUP),
