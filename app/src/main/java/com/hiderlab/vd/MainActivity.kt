@@ -108,17 +108,17 @@ class MainActivity : Activity() {
         val titles = LinearLayout(this)
         titles.orientation = LinearLayout.VERTICAL
         titles.addView(Ui.text(this, "PocketScreen", 28f, Ui.TEXT, bold = true))
-        titles.addView(Ui.text(this, "Apps on hidden displays", 14f, Ui.MUTED))
+        titles.addView(Ui.text(this, "后台虚拟屏幕", 14f, Ui.MUTED))
         head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         val gearBtn = IconView(this, IconView.SETTINGS)
-        gearBtn.contentDescription = "Settings"
+        gearBtn.contentDescription = "设置"
         gearBtn.background = Ui.withRipple(Ui.shape(Ui.SURFACE, Ui.dpf(this, 24f), Ui.hair(), dp(1)), Ui.dpf(this, 24f))
         gearBtn.setOnClickListener { showSettings() }
         val gearLp = LinearLayout.LayoutParams(-2, -2)
         gearLp.rightMargin = dp(8)
         head.addView(gearBtn, gearLp)
         moreBtn = IconView(this, IconView.MORE)
-        moreBtn.contentDescription = "More options"
+        moreBtn.contentDescription = "更多选项"
         moreBtn.background = Ui.withRipple(Ui.shape(Ui.SURFACE, Ui.dpf(this, 24f), Ui.hair(), dp(1)), Ui.dpf(this, 24f))
         moreBtn.setOnClickListener { showMainMenu() }
         head.addView(moreBtn, LinearLayout.LayoutParams(-2, -2))
@@ -132,9 +132,9 @@ class MainActivity : Activity() {
         setupCard = Ui.card(this)
         helperView = Ui.text(this, "", 15f, Ui.TEXT)
         setupCard.addView(helperView)
-        btnGrant = Ui.button(this, "Grant Shizuku permission", Ui.Kind.FILLED) { grant() }
+        btnGrant = Ui.button(this, "授予 Shizuku 权限", Ui.Kind.FILLED) { grant() }
         Ui.add(setupCard, btnGrant, top = 14)
-        btnConnect = Ui.button(this, "Connect service", Ui.Kind.FILLED) { Vd.connect(applicationContext, force = true) }
+        btnConnect = Ui.button(this, "连接后台服务", Ui.Kind.FILLED) { Vd.connect(applicationContext, force = true) }
         Ui.add(setupCard, btnConnect, top = 14)
         Ui.add(root, setupCard, top = 20)
 
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         frame.addView(fade, FrameLayout.LayoutParams(-1, dp(120), Gravity.BOTTOM))
 
         // launch: extended floating action button
-        btnLaunch = Ui.fab(this, "Launch app") { pickApp() }
+        btnLaunch = Ui.fab(this, "启动应用") { pickApp() }
         val fl = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)
         fl.setMargins(0, 0, dp(20), dp(20))
         frame.addView(btnLaunch, fl)
@@ -155,7 +155,7 @@ class MainActivity : Activity() {
         // quick launch
         presetsHeader = LinearLayout(this)
         presetsHeader.orientation = LinearLayout.VERTICAL
-        addSection(presetsHeader, "Quick launch", null)
+        addSection(presetsHeader, "快捷启动", null)
         Ui.add(root, presetsHeader)
         presetsBox = LinearLayout(this)
         presetsBox.orientation = LinearLayout.VERTICAL
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
 
         // running apps and the displays they use, in one list
         runningCount = Ui.pill(this, "0", Ui.MUTED, Ui.SURFACE2, 11f)
-        addSection(root, "Running now", runningCount)
+        addSection(root, "正在运行", runningCount)
         tasksBox = LinearLayout(this)
         tasksBox.orientation = LinearLayout.VERTICAL
         Ui.add(root, tasksBox, top = 8)
@@ -220,28 +220,28 @@ class MainActivity : Activity() {
 
     private fun showUpdate(r: Updater.Release) {
         Ui.sheet(this) { body, dlg ->
-            body.addView(Ui.text(this, "Update available", 22f, Ui.TEXT, bold = true))
-            Ui.add(body, Ui.text(this, "PocketScreen ${r.version} is out. You have $versionName.", 14f, Ui.MUTED), top = 4)
+            body.addView(Ui.text(this, "发现新版本", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "PocketScreen ${r.version} 已发布，当前版本为 $versionName。", 14f, Ui.MUTED), top = 4)
             val notes = r.notes.trim().lines().filter { it.isNotBlank() }.take(12).joinToString("\n")
             if (notes.isNotEmpty()) Ui.add(body, Ui.text(this, notes, 13f, Ui.TEXT), top = 12)
-            Ui.add(body, Ui.button(this, "Download", Ui.Kind.FILLED) {
+            Ui.add(body, Ui.button(this, "前往下载", Ui.Kind.FILLED) {
                 dlg.dismiss()
                 try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(r.page))) }
-                catch (_: Throwable) { Ui.toast(this, "No browser found") }
+                catch (_: Throwable) { Ui.toast(this, "未找到可用浏览器") }
             }, top = 16)
-            Ui.add(body, Ui.button(this, "Later", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, Ui.button(this, "稍后", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
     private fun checkUpdatesNow() {
-        Ui.toast(this, "Checking for updates…")
+        Ui.toast(this, "正在检查更新…")
         bg {
             val r = Updater.check(applicationContext)
             runOnUiThread {
                 when (r) {
                     is Updater.Result.Newer -> showUpdate(r.release)
-                    is Updater.Result.UpToDate -> Ui.toast(this, "You're up to date")
-                    is Updater.Result.Failed -> Ui.toast(this, "Couldn't check: ${r.why}")
+                    is Updater.Result.UpToDate -> Ui.toast(this, "已是最新版本")
+                    is Updater.Result.Failed -> Ui.toast(this, "检查失败：${r.why}")
                 }
             }
         }
@@ -313,8 +313,8 @@ class MainActivity : Activity() {
         chipsRow.removeAllViews()
         val chips = listOf(
             "Shizuku" to (if (ping) Ui.OK else Ui.BAD),
-            "Permission" to (if (perm) Ui.OK else if (ping) Ui.WARN else Ui.BAD),
-            "Service" to (if (connected) Ui.OK else if (perm) Ui.WARN else Ui.BAD)
+            "授权" to (if (perm) Ui.OK else if (ping) Ui.WARN else Ui.BAD),
+            "服务" to (if (connected) Ui.OK else if (perm) Ui.WARN else Ui.BAD)
         )
         // Chips are as wide as their text, 8 dp apart, from the start edge.
         for ((label, color) in chips) {
@@ -324,9 +324,9 @@ class MainActivity : Activity() {
         }
 
         helperView.text = when {
-            !ping -> "Shizuku isn't running. Start it from wireless debugging, then come back."
-            !perm -> "Allow PocketScreen in Shizuku to continue."
-            else -> "Connecting to the service…"
+            !ping -> "Shizuku 未运行，请先通过无线调试或 Root 启动 Shizuku 后返回。"
+            !perm -> "请在 Shizuku 中允许 PocketScreen 的授权请求以继续。"
+            else -> "正在连接后台虚拟屏服务…"
         }
         setupCard.visibility = if (connected) View.GONE else View.VISIBLE
         btnGrant.visibility = if (ping && !perm) View.VISIBLE else View.GONE
@@ -425,8 +425,13 @@ class MainActivity : Activity() {
             name.ellipsize = TextUtils.TruncateAt.END
             col.addView(name)
             col.addView(pkgText(pkg))
-            Ui.add(col, pillRow(if (landscape) "Landscape" else "Portrait", "${sz.first}×${sz.second}"), top = 6)
-            Ui.add(col, pillRow("${sz.third} DPI", hzText(AppSettings.effectiveRefreshRate(this, pkg))), top = 4)
+            Ui.add(col, pillRow(if (landscape) "横屏" else "竖屏", "${sz.first}×${sz.second}"), top = 6)
+            val effFlags = AppSettings.effectiveVdFlags(this, pkg)
+            val extraPills = ArrayList<String>()
+            extraPills.add("${sz.third} DPI")
+            extraPills.add(hzText(AppSettings.effectiveRefreshRate(this, pkg)))
+            if (effFlags != VdFlags.MODE_AUTO) extraPills.add(VdFlags.shortLabel(effFlags))
+            Ui.add(col, pillRow(*extraPills.toTypedArray()), top = 4)
             val cp = LinearLayout.LayoutParams(0, -2, 1f)
             cp.leftMargin = dp(14)
             row.addView(col, cp)
@@ -435,8 +440,8 @@ class MainActivity : Activity() {
             more.tint = Ui.MUTED
             more.setOnClickListener {
                 Ui.menu(this, more, listOf(
-                    Ui.MenuItem("App Settings") { showAppSettings(pkg, landscape) },
-                    Ui.MenuItem("Remove", danger = true) { Vd.removePreset(this, pkg); renderPresets() }
+                    Ui.MenuItem("应用设置") { showAppSettings(pkg, landscape) },
+                    Ui.MenuItem("移除", danger = true) { Vd.removePreset(this, pkg); renderPresets() }
                 ))
             }
             row.addView(more)
@@ -583,24 +588,24 @@ class MainActivity : Activity() {
         val name = Apps.label(this, pkg)
         val sz = Vd.sizeFor(this, landscape, Vd.appCfg(this, pkg))
         val hz = AppSettings.effectiveRefreshRate(this, pkg)
+        val fl = AppSettings.effectiveVdFlags(this, pkg)
         Ui.sheet(this) { body, dlg ->
             // App icon next to the question, like the app's row in the list.
             val head = LinearLayout(this)
             head.orientation = LinearLayout.HORIZONTAL
             head.gravity = android.view.Gravity.CENTER_VERTICAL
             head.addView(appIcon(pkg), LinearLayout.LayoutParams(dp(52), dp(52)))
-            val title = Ui.text(this, "Launch $name?", 22f, Ui.TEXT, bold = true)
+            val title = Ui.text(this, "启动 $name？", 22f, Ui.TEXT, bold = true)
             val tp = LinearLayout.LayoutParams(0, -2, 1f)
             tp.leftMargin = dp(14)
             head.addView(title, tp)
             body.addView(head)
-            Ui.add(body, Ui.text(this, "$name opens on a hidden display, so it won't take over your screen. " +
-                "You can open it from here whenever you want to see it.", 14f, Ui.MUTED), top = 12)
+            Ui.add(body, Ui.text(this, "$name 将在后台虚拟屏中运行，不会占用主屏幕。你可以随时在此处点击查看画面。", 14f, Ui.MUTED), top = 12)
             // The display it will get, as small tags instead of one run-on line.
             val tags = LinearLayout(this)
             tags.orientation = LinearLayout.HORIZONTAL
-            for (label in listOf(if (landscape) "Landscape" else "Portrait", "${sz.first}x${sz.second}", "${sz.third} DPI",
-                if (hz > 0) "$hz Hz" else "Auto refresh")) {
+            for (label in listOf(if (landscape) "横屏" else "竖屏", "${sz.first}×${sz.second}", "${sz.third} DPI",
+                if (hz > 0) "$hz Hz" else "自动刷新率")) {
                 val p = Ui.pill(this, label, Ui.MUTED, Ui.SURFACE2, 11f)
                 p.isSingleLine = true
                 p.setPadding(dp(8), dp(3), dp(8), dp(3))
@@ -609,19 +614,19 @@ class MainActivity : Activity() {
                 tags.addView(p, lp)
             }
             Ui.add(body, tags, top = 12)
-            Ui.add(body, Ui.button(this, "Launch", Ui.Kind.FILLED) { dlg.dismiss(); go() }, top = 16)
-            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, pillRow("标志：${VdFlags.shortLabel(fl)}"), top = 6)
+            Ui.add(body, Ui.button(this, "启动", Ui.Kind.FILLED) { dlg.dismiss(); go() }, top = 16)
+            Ui.add(body, Ui.button(this, "取消", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
     private fun askSensitive(pkg: String, why: String, go: () -> Unit) {
         val name = Apps.label(this, pkg)
         Ui.sheet(this) { body, dlg ->
-            Ui.add(body, Ui.text(this, "Launch $name?", 22f, Ui.TEXT, bold = true), top = 0)
-            Ui.add(body, Ui.text(this, "This is $why. Opening it on a hidden display can make the phone's screen, buttons or gestures " +
-                "act strangely, or close PocketScreen. Only go on if you're sure.", 14f, Ui.MUTED), top = 12)
-            Ui.add(body, Ui.button(this, "Launch anyway", Ui.Kind.DANGER) { dlg.dismiss(); go() }, top = 16)
-            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, Ui.text(this, "确定启动 $name？", 22f, Ui.TEXT, bold = true), top = 0)
+            Ui.add(body, Ui.text(this, "这是$why。在虚拟屏中打开它可能导致主屏显示、按键或手势异常，甚至导致 PocketScreen 闪退。仅在确认风险后继续。", 14f, Ui.MUTED), top = 12)
+            Ui.add(body, Ui.button(this, "仍然启动", Ui.Kind.DANGER) { dlg.dismiss(); go() }, top = 16)
+            Ui.add(body, Ui.button(this, "取消", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
@@ -630,7 +635,7 @@ class MainActivity : Activity() {
         val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
         val clock = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(whenMs))
         return if (today.format(java.util.Date(whenMs)) == today.format(java.util.Date())) clock
-        else java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(whenMs)) + ", " + clock
+        else java.text.SimpleDateFormat("M月d日", java.util.Locale.CHINA).format(java.util.Date(whenMs)) + " " + clock
     }
 
     /** An app an auto-stop limit closed. It stays until dismissed or relaunched. */
@@ -645,10 +650,10 @@ class MainActivity : Activity() {
         name.ellipsize = TextUtils.TruncateAt.END
         col.addView(name)
         col.addView(pkgText(a.pkg))
-        col.addView(Ui.text(this, "Auto-stopped · ${a.kind}", 13f, Ui.WARN))
+        col.addView(Ui.text(this, "已自动停止 · ${a.kind}", 13f, Ui.WARN))
         if (a.detail.isNotBlank()) col.addView(Ui.text(this, a.detail, 12f, Ui.MUTED))
-        col.addView(Ui.text(this, "Ran for ${Vd.fmtMinutes(a.ranMin)} · Stopped at ${stopTime(a.whenMs)}", 12f, Ui.MUTED))
-        val btn = Ui.text(this, "Relaunch", 13f, Ui.ON_ACCENT_CONT, bold = true)
+        col.addView(Ui.text(this, "已运行 ${Vd.fmtMinutes(a.ranMin)} · 停止于 ${stopTime(a.whenMs)}", 12f, Ui.MUTED))
+        val btn = Ui.text(this, "重新启动", 13f, Ui.ON_ACCENT_CONT, bold = true)
         btn.setPadding(dp(14), dp(7), dp(14), dp(7))
         btn.background = Ui.shape(Ui.ACCENT_CONT, Ui.dpf(this, 18f))
         btn.setOnClickListener { relaunchStopped(a) }
@@ -660,8 +665,8 @@ class MainActivity : Activity() {
         more.tint = Ui.MUTED
         more.setOnClickListener {
             Ui.menu(this, more, listOf(
-                Ui.MenuItem("Relaunch") { relaunchStopped(a) },
-                Ui.MenuItem("Dismiss") { Vd.clearAutoStop(this, a.pkg); lastStops = Vd.autoStops(this); rerender() }
+                Ui.MenuItem("重新启动") { relaunchStopped(a) },
+                Ui.MenuItem("忽略") { Vd.clearAutoStop(this, a.pkg); lastStops = Vd.autoStops(this); rerender() }
             ))
         }
         row.addView(more)
@@ -680,9 +685,9 @@ class MainActivity : Activity() {
         col.addView(name)
         col.addView(pkgText(c.pkg))
         val mins = ((System.currentTimeMillis() - c.whenMs) / 60000L).coerceAtLeast(0)
-        col.addView(Ui.text(this, "Closed unexpectedly · " + (if (mins < 1) "Just now" else "${Vd.fmtMinutes(mins)} ago"), 13f, Ui.BAD))
-        if (c.reason.isNotBlank()) col.addView(Ui.text(this, "Reason: ${c.reason}", 12f, Ui.MUTED))
-        val btn = Ui.text(this, "Relaunch", 13f, Ui.ON_ACCENT_CONT, bold = true)
+        col.addView(Ui.text(this, "意外退出 · " + (if (mins < 1) "刚刚" else "${Vd.fmtMinutes(mins)}前"), 13f, Ui.BAD))
+        if (c.reason.isNotBlank()) col.addView(Ui.text(this, "原因：${c.reason}", 12f, Ui.MUTED))
+        val btn = Ui.text(this, "重新启动", 13f, Ui.ON_ACCENT_CONT, bold = true)
         btn.setPadding(dp(14), dp(7), dp(14), dp(7))
         btn.background = Ui.shape(Ui.ACCENT_CONT, Ui.dpf(this, 18f))
         btn.setOnClickListener { relaunch(c) }
@@ -694,12 +699,33 @@ class MainActivity : Activity() {
         more.tint = Ui.MUTED
         more.setOnClickListener {
             Ui.menu(this, more, listOf(
-                Ui.MenuItem("Relaunch") { relaunch(c) },
-                Ui.MenuItem("Dismiss") { Vd.clearCrash(this, c.pkg); lastCrashes = Vd.crashes(this); rerender() }
+                Ui.MenuItem("重新启动") { relaunch(c) },
+                Ui.MenuItem("忽略") { Vd.clearCrash(this, c.pkg); lastCrashes = Vd.crashes(this); rerender() }
             ))
         }
         row.addView(more)
         return row
+    }
+
+    private fun showDisplayInfoSheet(d: Vd.Disp) {
+        Ui.sheet(this) { body, dlg ->
+            body.addView(Ui.text(this, "虚拟屏 #${d.id} 详情", 22f, Ui.TEXT, bold = true))
+            val info = buildString {
+                appendLine("方向与分辨率：${if (d.landscape) "横屏" else "竖屏"} ${d.w}×${d.h}")
+                if (d.dpi > 0) appendLine("像素密度：${d.dpi} DPI")
+                appendLine("刷新率：${hzText(d.fps)}")
+                if (d.flags >= 0) {
+                    appendLine("生效标志：${VdFlags.hex(d.flags)}（十进制 ${d.flags}）")
+                    appendLine()
+                    appendLine("包含的 Flag：")
+                    val active = VdFlags.ALL_FLAGS.filter { (d.flags and it.bit) != 0 }
+                    if (active.isEmpty()) appendLine("（无）")
+                    else active.forEach { appendLine("• ${it.name} — ${it.title}") }
+                }
+            }
+            Ui.add(body, Ui.text(this, info.trim(), 13f, Ui.MUTED), top = 12)
+            Ui.add(body, Ui.button(this, "关闭", Ui.Kind.FILLED) { dlg.dismiss() }, top = 16)
+        }
     }
 
     private fun renderTasks(allRows: List<Row>, allDisp: List<Vd.Disp>, stats: Map<String, Vd.Stat>, crashes: List<Vd.Crash>, stops: List<Vd.AutoStop>) {
@@ -714,14 +740,17 @@ class MainActivity : Activity() {
         runningCount.text = list.map { it.pkg }.distinct().size.toString()
         val empty = disp.filter { d -> allRows.none { it.display.id == d.id } }
         if (list.isEmpty() && empty.isEmpty() && crashes.isEmpty() && stops.isEmpty()) {
-            tasksBox.addView(emptyNote("Nothing is running. A hidden display is created when you launch an app."))
+            tasksBox.addView(emptyNote("当前没有正在运行的应用。点击右下角「启动应用」后将自动创建虚拟屏。"))
             return
         }
         // The display's settings as grey pills, like the Quick launch rows, plus which display it is.
         fun detailLines(d: Vd.Disp, col: LinearLayout) {
-            Ui.add(col, pillRow(if (d.landscape) "Landscape" else "Portrait", "${d.w}×${d.h}"), top = 6)
+            Ui.add(col, pillRow(if (d.landscape) "横屏" else "竖屏", "${d.w}×${d.h}"), top = 6)
             Ui.add(col, pillRow(*listOfNotNull(if (d.dpi > 0) "${d.dpi} DPI" else null, hzText(d.fps)).toTypedArray()), top = 4)
-            Ui.add(col, pillRow("Display #${d.id}"), top = 4)
+            val idPills = ArrayList<String>()
+            idPills.add("虚拟屏 #${d.id}")
+            if (d.flags >= 0) idPills.add("Flags ${VdFlags.hex(d.flags)}")
+            Ui.add(col, pillRow(*idPills.toTypedArray()), top = 4)
         }
 
         val rows = ArrayList<View>()
@@ -762,9 +791,9 @@ class MainActivity : Activity() {
                 pills.addView(p, lp)
                 return p
             }
-            Vd.sessionText(this, r.pkg)?.let { addPill("Running $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
+            Vd.sessionText(this, r.pkg)?.let { addPill("已运行 $it", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
             Vd.remainingText(this, r.pkg)?.let { addPill(it, Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT) }
-            if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("Pauses when screen is off", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
+            if (AppSettings.freezeWhenOff(this, r.pkg)) addPill("息屏自动暂停", Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
             if (showStats) {
                 // Both pills are there from the start (with a dash) and are filled in place every second.
                 val mem = addPill(memText(stats[r.pkg]), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
@@ -780,14 +809,15 @@ class MainActivity : Activity() {
             more.tint = Ui.MUTED
             more.setOnClickListener {
                 Ui.menu(this, more, listOf(
-                    Ui.MenuItem("App Settings") { showAppSettings(r.pkg, r.display.landscape) },
-                    Ui.MenuItem("Stop App", danger = true) { if (AppSettings.confirmStop(this@MainActivity)) confirmStopApp(r.pkg) else stopAppNow(r.pkg) }
-                ) + (if (shared) listOf(Ui.MenuItem("Move to its own display") { moveToOwnDisplay(r) }) else emptyList()))
+                    Ui.MenuItem("应用设置") { showAppSettings(r.pkg, r.display.landscape) },
+                    Ui.MenuItem("查看虚拟屏参数") { showDisplayInfoSheet(r.display) },
+                    Ui.MenuItem("停止应用", danger = true) { if (AppSettings.confirmStop(this@MainActivity)) confirmStopApp(r.pkg) else stopAppNow(r.pkg) }
+                ) + (if (shared) listOf(Ui.MenuItem("移至独立虚拟屏") { moveToOwnDisplay(r) }) else emptyList()))
             }
             val muteBtn = IconView(this, if (muted) IconView.MUTED else IconView.VOLUME, 40)
             muteBtn.background = Ui.withRipple(Ui.shape(Ui.SURFACE, Ui.dpf(this, 20f), Ui.hair(), dp(1)), Ui.dpf(this, 20f))
             muteBtn.tint = if (muted) Ui.MUTED else Ui.ACCENT
-            muteBtn.contentDescription = if (muted) "Unmute sound" else "Mute sound"
+            muteBtn.contentDescription = if (muted) "取消静音" else "静音"
             muteBtn.setOnClickListener {
                 bg {
                     log("${if (muted) "Unmute" else "Mute"} ${Apps.label(applicationContext, r.pkg)}:\n" +
@@ -821,7 +851,7 @@ class MainActivity : Activity() {
             row.addView(PhoneIcon(this, d.landscape, Ui.MUTED), LinearLayout.LayoutParams(dp(46), dp(46)))
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.addView(Ui.text(this, "Empty display", 16f, Ui.TEXT, bold = true))
+            col.addView(Ui.text(this, "空闲虚拟屏", 16f, Ui.TEXT, bold = true))
             detailLines(d, col)
             val cp = LinearLayout.LayoutParams(0, -2, 1f)
             cp.leftMargin = dp(14)
@@ -830,8 +860,9 @@ class MainActivity : Activity() {
             more.tint = Ui.MUTED
             more.setOnClickListener {
                 Ui.menu(this, more, listOf(
-                    Ui.MenuItem("Open viewer") { openViewer(d.id) },
-                    Ui.MenuItem("Destroy display", danger = true) {
+                    Ui.MenuItem("打开画面") { openViewer(d.id) },
+                    Ui.MenuItem("查看虚拟屏参数") { showDisplayInfoSheet(d) },
+                    Ui.MenuItem("销毁虚拟屏", danger = true) {
                         hideDisplay(d.id)
                         bg { Vd.destroyDisplay(applicationContext, d.id) }
                     }
@@ -847,16 +878,16 @@ class MainActivity : Activity() {
 
     private fun pickApp() {
         Ui.sheet(this, 0.8f) { body, dlg ->
-            body.addView(Ui.text(this, "Launch on a hidden display", 22f, Ui.TEXT, bold = true))
+            body.addView(Ui.text(this, "在虚拟屏中启动应用", 22f, Ui.TEXT, bold = true))
 
             val search = EditText(this)
-            search.hint = "Search by name or package"
+            search.hint = "按应用名称或包名搜索"
             search.isSingleLine = true
             Ui.styleInput(this, search)
             Ui.add(body, search, top = 14)
 
             val shown = ArrayList<Apps.App>()
-            val note = Ui.text(this, "Loading apps…", 13f, Ui.MUTED)
+            val note = Ui.text(this, "正在加载应用列表…", 13f, Ui.MUTED)
             note.setPadding(dp(4), dp(12), dp(4), dp(4))
             Ui.add(body, note, top = 4)
 
@@ -910,7 +941,7 @@ class MainActivity : Activity() {
                 shown.clear()
                 shown.addAll(if (q.isEmpty()) all else all.filter { it.key.contains(q) || it.pkg.lowercase().contains(q) })
                 adapter.notifyDataSetChanged()
-                note.text = if (!Apps.ready) "Loading apps…" else "No apps found"
+                note.text = if (!Apps.ready) "正在加载应用列表…" else "未找到匹配的应用"
                 note.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
             }
             applyFilter()
@@ -929,7 +960,7 @@ class MainActivity : Activity() {
         var sel: Boolean = initial ?: Vd.presetOf(this, a.pkg) ?: a.landscape ?: false
         Ui.sheet(this) { body, dlg ->
             body.addView(Ui.text(this, a.label, 22f, Ui.TEXT, bold = true))
-            Ui.add(body, Ui.text(this, "Choose the hidden display orientation", 14f, Ui.MUTED), top = 2)
+            Ui.add(body, Ui.text(this, "选择虚拟屏幕方向与参数", 14f, Ui.MUTED), top = 2)
 
             val tiles = LinearLayout(this)
             tiles.orientation = LinearLayout.HORIZONTAL
@@ -958,7 +989,7 @@ class MainActivity : Activity() {
                     Ui.pressable(t)
                     t.addView(PhoneIcon(this, landscape, if (picked) Ui.ON_ACCENT_CONT else Ui.MUTED))
                     t.addView(Ui.text(this, label, 15f, if (picked) Ui.ON_ACCENT_CONT else Ui.MUTED, bold = true))
-                    t.addView(Ui.text(this, if (a.landscape == landscape) "Suggested" else " ", 11f, Ui.ACCENT))
+                    t.addView(Ui.text(this, if (a.landscape == landscape) "推荐" else " ", 11f, Ui.ACCENT))
                     t.setOnClickListener {
                         sel = landscape; drawTiles(); onSelChanged()
                         if (Vd.presetOf(this, a.pkg) != null) { Vd.savePreset(this, a.pkg, sel); renderPresets() }
@@ -967,8 +998,8 @@ class MainActivity : Activity() {
                     if (landscape) lp.leftMargin = dp(12)
                     tiles.addView(t, lp)
                 }
-                tile("Portrait", false)
-                tile("Landscape", true)
+                tile("竖屏", false)
+                tile("横屏", true)
             }
             drawTiles()
 
@@ -977,13 +1008,13 @@ class MainActivity : Activity() {
             fun sizeLabel() {
                 val c = Vd.appCfg(this, a.pkg)
                 val p = Vd.sizeFor(this, sel, c)
-                sizeRow.text = (if (c != null) "Custom size" else "Default size") + "  ·  ${p.first}x${p.second}  ·  ${p.third} DPI"
+                sizeRow.text = (if (c != null) "自定义分辨率" else "默认分辨率") + "  ·  ${p.first}×${p.second}  ·  ${p.third} DPI"
             }
             sizeRow.setOnClickListener {
                 val c = Vd.appCfg(this, a.pkg) ?: Vd.sizeCfg(this)
                 showSizeEditor(
-                    a.label, "Size for this app only. Other apps keep the default from Settings.",
-                    c, "Use default size",
+                    a.label, "仅针对此应用的分辨率设置，不影响其他应用的默认设置。",
+                    c, "使用默认分辨率",
                     onSave = { Vd.setAppCfg(this, a.pkg, it); sizeLabel() },
                     onReset = { Vd.setAppCfg(this, a.pkg, null); sizeLabel() }
                 )
@@ -992,32 +1023,54 @@ class MainActivity : Activity() {
             onSelChanged = { sizeLabel() }
             Ui.add(body, sizeRow, top = 14)
 
+            // Virtual display flags for this app only
+            val flagsRow = Ui.button(this, "", Ui.Kind.TONAL) {}
+            fun flagsLabel() {
+                val af = AppSettings.appVdFlags(this, a.pkg)
+                val gf = AppSettings.vdFlags(this)
+                flagsRow.text = if (af == VdFlags.FOLLOW_GLOBAL) "虚拟屏标志  ·  跟随全局（${VdFlags.shortLabel(gf)}）"
+                else "虚拟屏标志  ·  ${VdFlags.shortLabel(af)}"
+            }
+            flagsRow.setOnClickListener {
+                showFlagsEditor(
+                    "${a.label} · 虚拟屏标志",
+                    "仅针对此应用生效，创建虚拟屏时传入对应 Flag。",
+                    AppSettings.appVdFlags(this, a.pkg),
+                    AppSettings.vdFlags(this)
+                ) { AppSettings.setAppVdFlags(this, a.pkg, it); flagsLabel() }
+            }
+            flagsLabel()
+            Ui.add(body, flagsRow, top = 10)
+
             val presetBtn = Ui.button(this, "", Ui.Kind.TEXT) {}
             fun presetLabel() {
-                presetBtn.text = if (Vd.presetOf(this, a.pkg) != null) "Remove from quick launch" else "Save for one-tap launch"
+                presetBtn.text = if (Vd.presetOf(this, a.pkg) != null) "从快捷启动移除" else "保存到快捷启动"
             }
             presetBtn.setOnClickListener {
                 if (Vd.presetOf(this, a.pkg) != null) {
                     Vd.removePreset(this, a.pkg)
                 } else {
                     Vd.savePreset(this, a.pkg, sel)
-                    Ui.toast(this, "Saved with ${if (sel) "landscape" else "portrait"} and this size")
+                    Ui.toast(this, "已保存为${if (sel) "横屏" else "竖屏"}快捷启动")
                 }
                 presetLabel(); renderPresets()
             }
             presetLabel()
             Ui.add(body, presetBtn, top = 6)
 
-            Ui.add(body, Ui.button(this, "Confirm and launch", Ui.Kind.FILLED) {
+            Ui.add(body, Ui.button(this, "确认并启动", Ui.Kind.FILLED) {
                 dlg.dismiss(); launchApp(a.pkg, sel)
-            }, top = 18)
-            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            }, top = 14)
+            Ui.add(body, Ui.button(this, "取消", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
     private fun moveToOwnDisplay(r: Row) {
         bg {
-            val id = Vd.createDisplay(applicationContext, r.display.landscape, Vd.appCfg(applicationContext, r.pkg), Vd.refreshFor(applicationContext, r.pkg))
+            val id = Vd.createDisplay(
+                applicationContext, r.display.landscape, Vd.appCfg(applicationContext, r.pkg),
+                Vd.refreshFor(applicationContext, r.pkg), Vd.flagsFor(applicationContext, r.pkg)
+            )
             if (id >= 0) log("Move ${r.pkg} to #$id:\n" + Vd.exec("am display move-stack ${r.taskId} $id"))
             Thread.sleep(600)
             runOnUiThread { refresh() }
@@ -1026,12 +1079,26 @@ class MainActivity : Activity() {
 
     private fun showUnsupported() {
         Ui.sheet(this) { body, dlg ->
-            body.addView(Ui.text(this, "Not supported on this phone", 22f, Ui.TEXT, bold = true))
+            body.addView(Ui.text(this, "此设备不支持副屏运行应用", 22f, Ui.TEXT, bold = true))
             Ui.add(body, Ui.text(this,
-                "Android on this phone says it cannot run apps on extra displays. This is common on low-memory " +
-                "\"Go\" phones. Apps would open on the main screen instead of a hidden display, so PocketScreen " +
-                "doesn't launch them. No developer setting changes this.", 14f, Ui.MUTED), top = 8)
-            Ui.add(body, Ui.button(this, "OK", Ui.Kind.FILLED) { dlg.dismiss() }, top = 20)
+                "当前设备的 Android 系统声明不支持在额外显示屏上运行应用（常见于低内存 Go 版本系统）。" +
+                "应用只会打开在主屏幕上而无法进入虚拟屏，因此已阻止启动。", 14f, Ui.MUTED), top = 8)
+            Ui.add(body, Ui.button(this, "知道了", Ui.Kind.FILLED) { dlg.dismiss() }, top = 20)
+        }
+    }
+
+    private fun showCreateFailed(pkg: String, err: String) {
+        Ui.sheet(this) { body, dlg ->
+            body.addView(Ui.text(this, "创建虚拟屏失败", 22f, Ui.TEXT, bold = true))
+            val want = Vd.flagsFor(this, pkg)
+            Ui.add(body, Ui.text(this, "当前标志设置：${VdFlags.summary(want)}。系统拒绝了本次创建请求：", 13f, Ui.MUTED), top = 6)
+            val scroll = ScrollView(this)
+            scroll.isVerticalScrollBarEnabled = true
+            val tv = Ui.text(this, err.ifBlank { "未知错误" }, 12f, Ui.BAD)
+            tv.setTextIsSelectable(true)
+            scroll.addView(tv)
+            Ui.add(body, scroll, top = 10, h = dp(200))
+            Ui.add(body, Ui.button(this, "知道了", Ui.Kind.FILLED) { dlg.dismiss() }, top = 16)
         }
     }
 
@@ -1049,7 +1116,7 @@ class MainActivity : Activity() {
         }
         // A second tap while the first launch is still starting must not start another copy.
         if (!launching.add(pkg)) {
-            Ui.toast(this, "${Apps.label(this, pkg)} is already launching")
+            Ui.toast(this, "${Apps.label(this, pkg)} 正在启动中")
             return
         }
         hidingPkgs.remove(pkg)
@@ -1058,11 +1125,10 @@ class MainActivity : Activity() {
                 // Already running on a hidden display: say so and don't start anything.
                 val runningOn = Vd.displayOf(pkg)
                 if (runningOn != null) {
-                    // Size and refresh rate only apply when a display is created. If those settings have
-                    // changed since this one was, offer a relaunch; otherwise there is nothing to apply.
+                    // Size, refresh rate, and flags only apply when a display is created.
                     val changes = changedSettings(pkg, landscape, Vd.display(runningOn))
                     runOnUiThread {
-                        if (changes.isEmpty()) Ui.toast(this, "${Apps.label(this, pkg)} is already running")
+                        if (changes.isEmpty()) Ui.toast(this, "${Apps.label(this, pkg)} 已在运行中")
                         else confirmRelaunch(pkg, landscape, changes)
                     }
                     return@bg
@@ -1072,8 +1138,18 @@ class MainActivity : Activity() {
                     runOnUiThread { showUnsupported() }
                     return@bg
                 }
-                runOnUiThread { Ui.toast(this, "Launching ${Apps.label(this, pkg)}…") }
-                val id = Vd.freeDisplay(applicationContext, landscape, Vd.appCfg(applicationContext, pkg), Vd.refreshFor(applicationContext, pkg))
+                runOnUiThread { Ui.toast(this, "正在启动 ${Apps.label(this, pkg)}…") }
+                val id = Vd.freeDisplay(
+                    applicationContext, landscape, Vd.appCfg(applicationContext, pkg),
+                    Vd.refreshFor(applicationContext, pkg), Vd.flagsFor(applicationContext, pkg)
+                )
+                if (id < 0) {
+                    val err = Vd.lastCreateError
+                    runOnUiThread { showCreateFailed(pkg, err) }
+                    return@bg
+                }
+                val note = Vd.lastCreateNote
+                if (note.isNotEmpty()) runOnUiThread { Ui.toast(this, note, long = true) }
                 if (id >= 0) {
                     log("Launch $pkg on #$id:\n" + Vd.launch(applicationContext, pkg, id))
                     // Refresh once so the app shows up as soon as it exists, then wait (up to ~3 s) for it
@@ -1091,8 +1167,7 @@ class MainActivity : Activity() {
                     if (!up) {
                         log(Vd.diagnose(pkg, id))
                         runOnUiThread {
-                            Ui.toast(this, "This phone didn't open ${Apps.label(this, pkg)} on the hidden display. " +
-                                "It may not support apps on secondary displays. Turn on Debug log and share it.", long = true)
+                            Ui.toast(this, "系统未在虚拟屏中打开 ${Apps.label(this, pkg)}，可尝试调整虚拟屏标志或在设置中开启调试日志排查。", long = true)
                         }
                     }
                     // Once the process exists, set its sound state again.
@@ -1109,13 +1184,13 @@ class MainActivity : Activity() {
 
     private fun showDisplaySettings() {
         showSizeEditor(
-            "Display size",
-            "Default for new displays. Existing displays keep their size. An app can use its own size instead.",
-            Vd.sizeCfg(this), "Reset to default",
+            "默认分辨率与 DPI",
+            "应用于新建的虚拟屏，已有虚拟屏保持原尺寸。也可以在单个应用设置中单独覆写。",
+            Vd.sizeCfg(this), "恢复默认",
             onSave = { c ->
                 Vd.saveSizeCfg(this, c)
                 val p = Vd.sizeFor(this, false)
-                Ui.toast(this, "New displays: ${p.first}x${p.second}")
+                Ui.toast(this, "新建虚拟屏默认尺寸：${p.first}×${p.second}")
             },
             onReset = { Vd.saveSizeCfg(this, Vd.SizeCfg(true, Vd.DEF_WIDTH, 1600, Vd.DEF_DPI)) }
         )
@@ -1156,21 +1231,21 @@ class MainActivity : Activity() {
             modeRow.orientation = LinearLayout.HORIZONTAL
             Ui.add(body, modeRow, top = 14)
 
-            val wField = field("Width", cfg.width, 2160)
-            val hField = field("Height", cfg.customH, 3840)
+            val wField = field("宽度", cfg.width, 2160)
+            val hField = field("高度", cfg.customH, 3840)
             val dpiField = field("DPI", cfg.dpi, 640)
             val preview = Ui.text(this, "", 13f, Ui.ACCENT)
 
             val fields = LinearLayout(this)
             fields.orientation = LinearLayout.VERTICAL
             Ui.add(body, fields, top = 4)
-            labeled(fields, "Width (px, 240–2160)", wField, 12)
+            labeled(fields, "短边宽度 (px，240–2160)", wField, 12)
             val wPresets = LinearLayout(this)
             wPresets.orientation = LinearLayout.VERTICAL
             Ui.add(fields, wPresets)
             val hBox = LinearLayout(this)
             hBox.orientation = LinearLayout.VERTICAL
-            labeled(hBox, "Height (px, 240–3840)", hField, 12)
+            labeled(hBox, "长边高度 (px，240–3840)", hField, 12)
             Ui.add(fields, hBox)
 
             // presets: highlighted when the field matches
@@ -1188,7 +1263,7 @@ class MainActivity : Activity() {
                 Ui.add(into, row, top = 8)
             }
             presetRow(intArrayOf(540, 720, 1080), wField, wPresets)
-            Ui.add(fields, Ui.text(this, "Density (DPI, 120–640). Lower = smaller apps", 12f, Ui.MUTED), top = 12)
+            Ui.add(fields, Ui.text(this, "像素密度 (DPI，120–640)，数值越小界面元素越小", 12f, Ui.MUTED), top = 12)
             Ui.add(fields, dpiField, top = 4)
             presetRow(intArrayOf(240, 320, 420), dpiField, fields)
             Ui.add(body, preview, top = 12)
@@ -1203,9 +1278,9 @@ class MainActivity : Activity() {
                 val w = wField.text.toString().toIntOrNull()
                 val h = hField.text.toString().toIntOrNull()
                 val d = dpiField.text.toString().toIntOrNull()
-                if (w == null || w < 240 || w > 2160) return "Width must be 240–2160"
-                if (!match && (h == null || h < 240 || h > 3840)) return "Height must be 240–3840"
-                if (d == null || d < 120 || d > 640) return "DPI must be 120–640"
+                if (w == null || w < 240 || w > 2160) return "宽度必须在 240–2160 之间"
+                if (!match && (h == null || h < 240 || h > 3840)) return "高度必须在 240–3840 之间"
+                if (d == null || d < 120 || d > 640) return "DPI 必须在 120–640 之间"
                 return null
             }
             fun updatePreview() {
@@ -1223,7 +1298,7 @@ class MainActivity : Activity() {
                 val c = current()
                 val p = Vd.sizeFor(this, false, c)
                 val l = Vd.sizeFor(this, true, c)
-                preview.text = "Portrait ${p.first}x${p.second}   ·   Landscape ${l.first}x${l.second}   ·   ${p.third} DPI"
+                preview.text = "竖屏 ${p.first}×${p.second}   ·   横屏 ${l.first}×${l.second}   ·   ${p.third} DPI"
             }
 
             fun styleModes() {
@@ -1237,8 +1312,8 @@ class MainActivity : Activity() {
                     if (!first) lp.leftMargin = dp(8)
                     modeRow.addView(b, lp)
                 }
-                mode("Match screen ratio", true, true)
-                mode("Custom size", false, false)
+                mode("跟随屏幕比例", true, true)
+                mode("自定义尺寸", false, false)
                 hBox.visibility = if (match) View.GONE else View.VISIBLE
                 updatePreview()
             }
@@ -1252,7 +1327,7 @@ class MainActivity : Activity() {
             dpiField.addTextChangedListener(watcher)
             styleModes()
 
-            Ui.add(body, Ui.button(this, "Save", Ui.Kind.FILLED) {
+            Ui.add(body, Ui.button(this, "保存", Ui.Kind.FILLED) {
                 val err = valid()
                 if (err != null) { Ui.toast(this, err); return@button }
                 onSave(current())
@@ -1265,13 +1340,185 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * 虚拟屏标志 (VirtualDisplay Flags) 配置面板。
+     * - [defaultGlobal] 为 null 表示全局设置；
+     * - [defaultGlobal] 非 null 表示单个应用的独立设置（允许选择「跟随全局」）。
+     */
+    private fun showFlagsEditor(
+        title: String,
+        subtitle: String,
+        current: Int,
+        defaultGlobal: Int?,
+        onSave: (Int) -> Unit,
+    ) {
+        Ui.sheet(this, 0.9f) { body, dlg ->
+            body.addView(Ui.text(this, title, 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, subtitle, 13f, Ui.MUTED), top = 2)
+
+            var selected = current
+            var mask: Int = when {
+                selected >= 0 -> selected
+                defaultGlobal != null && defaultGlobal >= 0 -> defaultGlobal
+                else -> VdFlags.FULL
+            }
+
+            val summaryView = Ui.text(this, "", 13f, Ui.ACCENT, bold = true)
+            Ui.add(body, summaryView, top = 10)
+
+            val scroll = ScrollView(this)
+            scroll.isVerticalScrollBarEnabled = false
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            scroll.addView(col)
+            Ui.add(body, scroll, top = 6, h = 0, weight = 1f)
+
+            // 1. 快速预设
+            Ui.add(col, Ui.sectionLabel(this, "快速预设"), top = 10)
+            val presetBox = LinearLayout(this)
+            presetBox.orientation = LinearLayout.VERTICAL
+            Ui.add(col, presetBox, top = 8)
+
+            // 2. 自定义掩码输入
+            Ui.add(col, Ui.sectionLabel(this, "自定义掩码（支持 0x 十六进制或十进制）"), top = 20)
+            val hexRow = LinearLayout(this)
+            hexRow.orientation = LinearLayout.HORIZONTAL
+            hexRow.gravity = Gravity.CENTER_VERTICAL
+            val maskField = EditText(this)
+            maskField.hint = "例如 0x1DCB 或 7627"
+            maskField.isSingleLine = true
+            Ui.styleInput(this, maskField)
+            val applyMaskBtn = Ui.button(this, "应用", Ui.Kind.TONAL) {}
+            hexRow.addView(maskField, LinearLayout.LayoutParams(0, -2, 1f))
+            hexRow.addView(applyMaskBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+            Ui.add(col, hexRow, top = 8)
+
+            // 3. 逐项开关
+            Ui.add(col, Ui.sectionLabel(this, "细项 Flag 开关（切换后自动转为自定义）"), top = 20)
+            val flagBox = LinearLayout(this)
+            flagBox.orientation = LinearLayout.VERTICAL
+            Ui.add(col, flagBox, top = 8)
+
+            val switchRefs = ArrayList<Pair<Int, SwitchView>>()
+            val flagRows = ArrayList<View>()
+            lateinit var syncAll: () -> Unit
+
+            for (item in VdFlags.ALL_FLAGS) {
+                val sw = SwitchView(this)
+                sw.set((mask and item.bit) != 0, animate = false)
+                switchRefs.add(item.bit to sw)
+                val row = settingRowBase(item.title, item.desc, sw)
+                row.setOnClickListener {
+                    val nextOn = !sw.isOn
+                    mask = if (nextOn) (mask or item.bit) else (mask and item.bit.inv())
+                    selected = mask
+                    syncAll()
+                }
+                flagRows.add(row)
+            }
+            Ui.group(flagBox, flagRows)
+
+            // 4. 失败自动降级开关（全局配置内提供）
+            if (defaultGlobal == null) {
+                Ui.add(col, Ui.sectionLabel(this, "容错策略"), top = 20)
+                val fbBox = LinearLayout(this)
+                fbBox.orientation = LinearLayout.VERTICAL
+                Ui.add(col, fbBox, top = 8)
+                Ui.group(fbBox, listOf(
+                    settingsToggle(
+                        "创建失败时自动降级",
+                        "开启：自定义标志被系统拒绝时，自动依次回退到 FULL → MID → BASE 并弹出提示；关闭：直接展示系统完整报错，方便排查具体哪项不兼容。",
+                        AppSettings.vdFlagsFallback(this)
+                    ) { AppSettings.setVdFlagsFallback(this, it) }
+                ))
+            }
+
+            syncAll = {
+                val effective = if (selected == VdFlags.FOLLOW_GLOBAL) (defaultGlobal ?: VdFlags.MODE_AUTO) else selected
+                summaryView.text = when {
+                    selected == VdFlags.FOLLOW_GLOBAL -> "当前：跟随全局（${VdFlags.summary(effective)}）"
+                    selected == VdFlags.MODE_AUTO -> "当前：自动降级（原版默认 FULL → MID → BASE）"
+                    else -> "当前：${VdFlags.summary(selected)}  ·  十进制 $selected"
+                }
+
+                presetBox.removeAllViews()
+                val presetViews = ArrayList<View>()
+                if (defaultGlobal != null) {
+                    val ck = if (selected == VdFlags.FOLLOW_GLOBAL) IconView(this, IconView.CHECK, 24, false).also { it.tint = Ui.ACCENT } else null
+                    val r = settingRowBase("跟随全局（${VdFlags.shortLabel(defaultGlobal)}）", VdFlags.summary(defaultGlobal), ck)
+                    r.setOnClickListener {
+                        selected = VdFlags.FOLLOW_GLOBAL
+                        mask = if (defaultGlobal >= 0) defaultGlobal else VdFlags.FULL
+                        syncAll()
+                    }
+                    presetViews.add(r)
+                }
+                for (pr in VdFlags.PRESETS) {
+                    val isSel = selected == pr.flags
+                    val ck = if (isSel) IconView(this, IconView.CHECK, 24, false).also { it.tint = Ui.ACCENT } else null
+                    val r = settingRowBase(pr.name, pr.desc, ck)
+                    r.setOnClickListener {
+                        selected = pr.flags
+                        mask = if (pr.flags >= 0) pr.flags else VdFlags.FULL
+                        syncAll()
+                    }
+                    presetViews.add(r)
+                }
+                Ui.group(presetBox, presetViews)
+
+                val showMask = if (selected >= 0) selected else mask
+                for ((bit, sw) in switchRefs) {
+                    sw.set((showMask and bit) != 0, animate = false)
+                }
+
+                val wantText = if (selected >= 0) VdFlags.hex(selected) else ""
+                if (maskField.text.toString() != wantText) {
+                    maskField.setText(wantText)
+                    maskField.setSelection(wantText.length)
+                }
+            }
+
+            applyMaskBtn.setOnClickListener {
+                val parsed = VdFlags.parseInput(maskField.text.toString())
+                if (parsed == null) {
+                    Ui.toast(this, "请输入有效的十六进制（如 0x1DCB）或十进制整数")
+                } else {
+                    mask = parsed
+                    selected = parsed
+                    syncAll()
+                    Ui.toast(this, "已应用 ${VdFlags.hex(parsed)}")
+                }
+            }
+
+            syncAll()
+
+            Ui.add(body, Ui.button(this, "保存", Ui.Kind.FILLED) {
+                val raw = maskField.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    val parsed = VdFlags.parseInput(raw)
+                    if (parsed == null) {
+                        Ui.toast(this, "自定义掩码无效，请输入如 0x1DCB 或 7627")
+                        return@button
+                    }
+                    if (selected < 0 || parsed != selected) selected = parsed
+                }
+                onSave(selected)
+                dlg.dismiss()
+            }, top = 12)
+            Ui.add(body, Ui.button(this, if (defaultGlobal != null) "恢复跟随全局" else "恢复默认（自动降级）", Ui.Kind.TEXT) {
+                onSave(if (defaultGlobal != null) VdFlags.FOLLOW_GLOBAL else VdFlags.MODE_AUTO)
+                dlg.dismiss()
+            }, top = 0)
+        }
+    }
+
     // ---------------------------------------------------------------- menus
 
     private fun showMainMenu() {
         val items = ArrayList<Ui.MenuItem>()
-        items.add(Ui.MenuItem("Refresh") { refresh() })
+        items.add(Ui.MenuItem("刷新") { refresh() })
         if (Vd.service != null && Vd.displays.isNotEmpty()) {
-            items.add(Ui.MenuItem("Stop All", danger = true) { confirmStopAll() })
+            items.add(Ui.MenuItem("全部停止", danger = true) { confirmStopAll() })
         }
         items.add(Ui.MenuItem("PocketScreen $versionName"))
         Ui.menu(this, moreBtn, items)
@@ -1322,15 +1569,15 @@ class MainActivity : Activity() {
     private enum class Limit { BATTERY, MINUTES, TEMP, CLOCK }
 
     private fun limitLabel(kind: Limit, v: Int, defaultValue: Int?): String = when {
-        v < 0 -> "Default (${limitLabel(kind, defaultValue ?: 0, null)})"
-        v == 0 -> "Off"
+        v < 0 -> "跟随默认（${limitLabel(kind, defaultValue ?: 0, null)}）"
+        v == 0 -> "关闭"
         kind == Limit.BATTERY -> "$v%"
         kind == Limit.TEMP -> "$v°C"
         kind == Limit.CLOCK -> Vd.clockText(this, v - 1)
-        v < 60 -> "$v min"
-        v == 60 -> "1 hour"
-        v % 60 == 0 -> "${v / 60} hours"
-        else -> "${v / 60}h ${v % 60}m"
+        v < 60 -> "$v 分钟"
+        v == 60 -> "1 小时"
+        v % 60 == 0 -> "${v / 60} 小时"
+        else -> "${v / 60} 小时 ${v % 60} 分"
     }
 
     /** One choice in a list: label and a check mark when selected. */
@@ -1391,15 +1638,15 @@ class MainActivity : Activity() {
                 val opts = ArrayList<Pair<String, Int>>()
                 if (defaultValue != null) opts.add(limitLabel(kind, -1, defaultValue) to -1)
                 // When the default is already Off, a separate "Off" would just repeat it.
-                if (defaultValue == null || defaultValue != 0) opts.add("Off" to 0)
+                if (defaultValue == null || defaultValue != 0) opts.add("关闭" to 0)
                 for (c in choices) opts.add(limitLabel(kind, c, null) to c)
                 // An explicit Off with a default of Off means the same as "Default (Off)".
                 val cur = if (defaultValue == 0 && value == 0) -1 else value
                 Ui.group(col, opts.map { (label, v) -> optionRow(label, cur == v) { pick(v) } }, top = 14)
 
-                Ui.add(col, Ui.text(this, when (kind) { Limit.BATTERY -> "Custom battery level (%, 1–99)"; Limit.TEMP -> "Custom temperature (°C, 30–60)"; Limit.MINUTES -> "Custom time (minutes, 1–1440)"; Limit.CLOCK -> "Next time the clock reaches it, once" }, 13f, Ui.MUTED), top = 22)
+                Ui.add(col, Ui.text(this, when (kind) { Limit.BATTERY -> "自定义电量下限（%，1–99）"; Limit.TEMP -> "自定义温度上限（°C，30–60）"; Limit.MINUTES -> "自定义运行时长（分钟，1–1440）"; Limit.CLOCK -> "下一次到达该时间点时自动停止（单次生效）" }, 13f, Ui.MUTED), top = 22)
                 if (kind == Limit.CLOCK) {
-                    Ui.add(col, Ui.button(this, "Pick a time", Ui.Kind.FILLED) {
+                    Ui.add(col, Ui.button(this, "选择时间", Ui.Kind.FILLED) {
                         val base = if (value > 0) value - 1 else 7 * 60
                         android.app.TimePickerDialog(this, { _, h, m -> pick(h * 60 + m + 1) },
                             base / 60, base % 60, android.text.format.DateFormat.is24HourFormat(this)).show()
@@ -1414,16 +1661,16 @@ class MainActivity : Activity() {
                     if (next.isEmpty()) null
                     else if (next.length > max.toString().length || (next.toIntOrNull() ?: Int.MAX_VALUE) > max) "" else null
                 })
-                e.hint = when (kind) { Limit.BATTERY -> "e.g. 25"; Limit.TEMP -> "e.g. 43"; Limit.MINUTES -> "e.g. 90"; Limit.CLOCK -> "" }
+                e.hint = when (kind) { Limit.BATTERY -> "例如 25"; Limit.TEMP -> "例如 43"; Limit.MINUTES -> "例如 90"; Limit.CLOCK -> "" }
                 e.inputType = InputType.TYPE_CLASS_NUMBER
                 e.isSingleLine = true
                 Ui.styleInput(this, e)
                 if (value > 0 && value !in choices) e.setText(value.toString())
                 Ui.add(col, e, top = 6)
-                Ui.add(col, Ui.button(this, "Set custom value", Ui.Kind.FILLED) {
+                Ui.add(col, Ui.button(this, "设置自定义值", Ui.Kind.FILLED) {
                     val v = e.text.toString().toIntOrNull()
                     if (v == null || v < min || v > max) {
-                        Ui.toast(this, "Enter $min–$max")
+                        Ui.toast(this, "请输入 $min–$max 之间的数值")
                     } else pick(v)
                 }, top = 12)
             }
@@ -1432,11 +1679,11 @@ class MainActivity : Activity() {
     }
 
     /** 0 means Auto (the phone's own rate). */
-    private fun hzText(hz: Int): String = if (hz > 0) "$hz Hz" else "Auto"
+    private fun hzText(hz: Int): String = if (hz > 0) "$hz Hz" else "自动"
 
     private fun hzLabel(v: Int, defaultValue: Int?): String = when {
-        v < 0 -> "Default (${hzLabel(defaultValue ?: 0, null)})"
-        v == 0 -> "Auto"
+        v < 0 -> "跟随默认（${hzLabel(defaultValue ?: 0, null)}）"
+        v == 0 -> "自动"
         else -> "$v Hz"
     }
 
@@ -1445,7 +1692,7 @@ class MainActivity : Activity() {
      * to 144. [defaultValue] non-null means a per-app row that can fall back to the Settings value.
      */
     private fun settingsRefresh(current: Int, defaultValue: Int?, onChange: (Int) -> Unit): View {
-        val title = "Refresh rate"
+        val title = "刷新率"
         var value = current
         val pill = Ui.text(this, "", 13f, Ui.TEXT, bold = true)
         pill.setPadding(dp(14), dp(7), dp(14), dp(7))
@@ -1460,7 +1707,7 @@ class MainActivity : Activity() {
         row.setOnClickListener {
             Ui.sheet(this, 0.85f) { body, dlg ->
                 body.addView(Ui.text(this, title, 22f, Ui.TEXT, bold = true))
-                Ui.add(body, Ui.text(this, "Applies the next time the app is launched. Android rounds it to a rate your screen can show, so it can't go above the phone's own maximum.", 13f, Ui.MUTED), top = 2)
+                Ui.add(body, Ui.text(this, "下次启动应用时生效。系统会将其对齐到手机屏幕支持的分频档位，且不会高于屏幕最高刷新率。", 13f, Ui.MUTED), top = 2)
                 val scroll = ScrollView(this)
                 scroll.isVerticalScrollBarEnabled = false
                 val col = LinearLayout(this)
@@ -1473,28 +1720,28 @@ class MainActivity : Activity() {
                 val opts = ArrayList<Pair<String, Int>>()
                 if (defaultValue != null) opts.add(hzLabel(-1, defaultValue) to -1)
                 // With a default of Auto, a separate "Auto" would just repeat it.
-                if (defaultValue == null || defaultValue != 0) opts.add("Auto" to 0)
+                if (defaultValue == null || defaultValue != 0) opts.add("自动" to 0)
                 for (c in presets) opts.add("$c Hz" to c)
                 val cur = if (defaultValue == 0 && value == 0) -1 else value
                 Ui.group(col, opts.map { (label, v) -> optionRow(label, cur == v) { pick(v) } }, top = 14)
 
-                Ui.add(col, Ui.text(this, "Custom rate (Hz, 1–${AppSettings.MAX_HZ})", 13f, Ui.MUTED), top = 22)
+                Ui.add(col, Ui.text(this, "自定义刷新率（Hz，1–${AppSettings.MAX_HZ}）", 13f, Ui.MUTED), top = 22)
                 val e = EditText(this)
                 e.filters = arrayOf(InputFilter { src, st, en, dest, ds, de ->
                     val next = dest.toString().substring(0, ds) + src.subSequence(st, en) + dest.toString().substring(de)
                     if (next.isEmpty()) null
                     else if (next.length > 3 || (next.toIntOrNull() ?: Int.MAX_VALUE) > AppSettings.MAX_HZ) "" else null
                 })
-                e.hint = "e.g. 75"
+                e.hint = "例如 75"
                 e.inputType = InputType.TYPE_CLASS_NUMBER
                 e.isSingleLine = true
                 Ui.styleInput(this, e)
                 if (value > 0 && value !in presets) e.setText(value.toString())
                 Ui.add(col, e, top = 6)
-                Ui.add(col, Ui.button(this, "Set custom value", Ui.Kind.FILLED) {
+                Ui.add(col, Ui.button(this, "设置自定义值", Ui.Kind.FILLED) {
                     val v = e.text.toString().toIntOrNull()
                     if (v == null || v < 1 || v > AppSettings.MAX_HZ) {
-                        Ui.toast(this, "Enter 1–${AppSettings.MAX_HZ}")
+                        Ui.toast(this, "请输入 1–${AppSettings.MAX_HZ} 之间的数值")
                     } else pick(v)
                 }, top = 12)
             }
@@ -1502,7 +1749,7 @@ class MainActivity : Activity() {
         return row
     }
 
-    private fun opLabel(v: Int) = if (v == 0) "Invisible" else "$v%"
+    private fun opLabel(v: Int) = if (v == 0) "完全透明" else "$v%"
 
     /**
      * A row that opens a slider sheet. The slider snaps between [stops]; [label] turns a value into text;
@@ -1550,7 +1797,7 @@ class MainActivity : Activity() {
                     override fun onStopTrackingTouch(b: SeekBar) {}
                 })
                 Ui.add(body, bar, top = 8)
-                Ui.add(body, Ui.button(this, "Done", Ui.Kind.FILLED) { dlg.dismiss() }, top = 16)
+                Ui.add(body, Ui.button(this, "完成", Ui.Kind.FILLED) { dlg.dismiss() }, top = 16)
             }
         }
         return row
@@ -1583,29 +1830,29 @@ class MainActivity : Activity() {
         val pcts = (0..100 step 5).toList()
         val rows = ArrayList<View>()
         rows.add(settingsSlider(
-            "Bubble size", "Size of the full screen bubble and the bubbles it opens. Applies the next time you open the viewer.",
+            "悬浮球大小", "全屏悬浮球及其展开按钮的尺寸，下次打开画面时生效。",
             (70..150 step 10).toList(), AppSettings.floatScale(this), { "$it%" },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> styleExitPreview(b, v) } }
         ) { AppSettings.setFloatScale(this, it) })
         rows.add(settingsSlider(
-            "Bubble opacity", "How visible the bubble and the bubbles it opens are. Even when invisible the bubble stays where you left it, and tapping that spot opens the bubbles. Applies the next time you open the viewer.",
+            "悬浮球不透明度", "悬浮球及展开按钮的可见度。即使设为完全透明，仍可点击原位置展开控制菜单。下次打开画面时生效。",
             pcts, AppSettings.exitOpacity(this), { opLabel(it) },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> b.alpha = v / 100f } }
         ) { AppSettings.setExitOpacity(this, it) })
         rows.add(settingsSlider(
-            "Bubble fades when idle", "The bubble fades after it hasn't been touched for this long. It never fades while the bubbles are open. Tapping it still opens them.",
-            listOf(0, 3, 5, 10, 20), AppSettings.exitFadeSecs(this), { if (it == 0) "Off" else "After $it s" }
+            "空闲自动淡出", "长时间未触摸后悬浮球自动淡出；展开期间不会淡出，点击原位置仍可展开。",
+            listOf(0, 3, 5, 10, 20), AppSettings.exitFadeSecs(this), { if (it == 0) "关闭" else "$it 秒后" }
         ) { AppSettings.setExitFadeSecs(this, it) })
         rows.add(settingsSlider(
-            "Bubble when faded", "How visible the bubble is once it has faded. Used only when it fades when idle.",
+            "淡出后不透明度", "悬浮球淡出后的可见度（仅在开启空闲自动淡出时生效）。",
             pcts, AppSettings.exitFadedOpacity(this), { opLabel(it) },
             preview = { val b = exitPreviewButton(); floatPreviewPanel(b) to { v: Int -> b.alpha = v / 100f } }
         ) { AppSettings.setExitFadedOpacity(this, it) })
         rows.add(settingsSlider(
-            "Close the bubbles after", "The opened bubbles close by themselves after this long without a touch.",
-            listOf(0, 3, 5, 10, 20, 30), AppSettings.bubbleCollapseSecs(this), { if (it == 0) "Never" else "After $it s" }
+            "自动收起菜单", "展开的按钮组在无操作多久后自动收起。",
+            listOf(0, 3, 5, 10, 20, 30), AppSettings.bubbleCollapseSecs(this), { if (it == 0) "从不" else "$it 秒后" }
         ) { AppSettings.setBubbleCollapseSecs(this, it) })
-        rows.add(settingsToggle("Snap to the edges", "On: the bubble sticks to the left or right edge when you let go. Off: it stays wherever you drop it.", AppSettings.bubbleSnap(this)) { AppSettings.setBubbleSnap(this, it) })
+        rows.add(settingsToggle("自动吸附边缘", "开启：松手后自动贴靠左右边缘；关闭：停留在松手的位置。", AppSettings.bubbleSnap(this)) { AppSettings.setBubbleSnap(this, it) })
         return rows
     }
 
@@ -1617,12 +1864,12 @@ class MainActivity : Activity() {
         val opposite = if (defaultOn) 0 else 1
         // An explicit choice equal to the default is the same thing as following it.
         var value = if (current == opposite) opposite else -1
-        fun label(v: Int) = if (v < 0) "Same as Settings (${if (defaultOn) "On" else "Off"})" else if (v == 1) "On" else "Off"
+        fun label(v: Int) = if (v < 0) "跟随全局设置（${if (defaultOn) "开" else "关"}）" else if (v == 1) "开" else "关"
         val pill = Ui.text(this, "", 13f, Ui.TEXT, bold = true)
         pill.setPadding(dp(14), dp(7), dp(14), dp(7))
         fun style() {
             val on = (if (value < 0) defaultOn else value == 1)
-            pill.text = if (value < 0) (if (defaultOn) "On" else "Off") else label(value)
+            pill.text = if (value < 0) (if (defaultOn) "开" else "关") else label(value)
             pill.setTextColor(if (on) Ui.ON_ACCENT_CONT else Ui.MUTED)
             pill.background = Ui.shape(if (on) Ui.ACCENT_CONT else Ui.SURFACE2, Ui.dpf(this, 16f))
         }
@@ -1679,42 +1926,54 @@ class MainActivity : Activity() {
 
             val sz = Vd.sizeFor(this, landscape, Vd.appCfg(this, pkg))
             val isPreset = Vd.presetOf(this, pkg) != null
-            section("Display", listOf(
-                settingsRow(if (isPreset) "Orientation and size" else "Display size",
-                    "${if (landscape) "Landscape" else "Portrait"} · ${sz.first}x${sz.second} · ${sz.third} DPI") {
+            val appFlags = AppSettings.appVdFlags(this, pkg)
+            val globalFlags = AppSettings.vdFlags(this)
+            val flagsSub = if (appFlags == VdFlags.FOLLOW_GLOBAL) "跟随全局（${VdFlags.shortLabel(globalFlags)}）" else VdFlags.summary(appFlags)
+            section("显示", listOf(
+                settingsRow(if (isPreset) "方向与分辨率" else "虚拟屏分辨率",
+                    "${if (landscape) "横屏" else "竖屏"} · ${sz.first}×${sz.second} · ${sz.third} DPI") {
                     dlg.dismiss()
                     if (isPreset) askOrientation(Apps.App(Apps.label(this, pkg), pkg, null), landscape)
                     else showSizeEditor(
-                        Apps.label(this, pkg), "Size for this app only. Applies the next time it launches.",
-                        Vd.appCfg(this, pkg) ?: Vd.sizeCfg(this), "Use default size",
+                        Apps.label(this, pkg), "仅针对此应用的分辨率设置，下次启动时生效。",
+                        Vd.appCfg(this, pkg) ?: Vd.sizeCfg(this), "使用默认分辨率",
                         onSave = { Vd.setAppCfg(this, pkg, it) },
                         onReset = { Vd.setAppCfg(this, pkg, null) }
                     )
                 },
+                settingsRow("虚拟屏标志 (Flags)", flagsSub) {
+                    dlg.dismiss()
+                    showFlagsEditor(
+                        "${Apps.label(this, pkg)} · 虚拟屏标志",
+                        "仅对此应用生效，下次新建虚拟屏时生效。",
+                        AppSettings.appVdFlags(this, pkg),
+                        AppSettings.vdFlags(this)
+                    ) { AppSettings.setAppVdFlags(this, pkg, it) }
+                },
                 settingsRefresh(AppSettings.appRefreshRate(this, pkg), AppSettings.refreshRate(this)) { AppSettings.setAppRefreshRate(this, pkg, it) }
-            ), "Applies the next time the app is launched.")
+            ), "下次启动应用创建虚拟屏时生效。")
 
-            section("Auto-stop", listOf(
-                settingsLimit("Stop at low battery", Limit.BATTERY, AppSettings.appBattery(this, pkg), AppSettings.autoStopBattery(this)) { AppSettings.setAppBattery(this, pkg, it) },
-                settingsLimit("Stop when overheating", Limit.TEMP, AppSettings.appTemp(this, pkg), AppSettings.autoStopTemp(this)) { AppSettings.setAppTemp(this, pkg, it) },
-                settingsLimit("Stop after running", Limit.MINUTES, AppSettings.appMinutes(this, pkg), AppSettings.autoStopMinutes(this)) { AppSettings.setAppMinutes(this, pkg, it); refreshTasks() },
-                settingsLimit("Stop at time", Limit.CLOCK, AppSettings.appAt(this, pkg), AppSettings.autoStopAt(this)) { AppSettings.setAppAt(this, pkg, it); Vd.refreshDeadlines(applicationContext); refreshTasks() }
+            section("自动停止", listOf(
+                settingsLimit("低电量停止", Limit.BATTERY, AppSettings.appBattery(this, pkg), AppSettings.autoStopBattery(this)) { AppSettings.setAppBattery(this, pkg, it) },
+                settingsLimit("高温停止", Limit.TEMP, AppSettings.appTemp(this, pkg), AppSettings.autoStopTemp(this)) { AppSettings.setAppTemp(this, pkg, it) },
+                settingsLimit("定时长停止", Limit.MINUTES, AppSettings.appMinutes(this, pkg), AppSettings.autoStopMinutes(this)) { AppSettings.setAppMinutes(this, pkg, it); refreshTasks() },
+                settingsLimit("定点时间停止", Limit.CLOCK, AppSettings.appAt(this, pkg), AppSettings.autoStopAt(this)) { AppSettings.setAppAt(this, pkg, it); Vd.refreshDeadlines(applicationContext); refreshTasks() }
             ))
 
             val freezeNote = Freezer.status(this, pkg)
-            section("Power", listOf(
-                settingsToggle("Pause when the screen is off",
-                    "Stops the app like switching away from it while the screen is off, and brings it back when the screen is on." +
-                        if (freezeNote.isEmpty()) "" else "\nLast time: $freezeNote",
+            section("省电", listOf(
+                settingsToggle("息屏自动暂停",
+                    "手机息屏时在虚拟屏顶层覆写黑屏使应用进入后台暂停，亮屏时自动恢复。" +
+                        if (freezeNote.isEmpty()) "" else "\n上次记录：$freezeNote",
                     AppSettings.freezeWhenOff(this, pkg)) {
                     AppSettings.setFreezeWhenOff(this, pkg, it)
                     if (!it) { val c = applicationContext; Thread { Freezer.forget(c, pkg) }.start() }
                 }
             ))
 
-            section("Sound", listOf(
-                settingsToggle("Allow audio focus while muted",
-                    "Muted apps are normally refused audio focus. Allow it if the app misbehaves; it stays silent but may pause other apps' audio.",
+            section("音频", listOf(
+                settingsToggle("静音时允许获取音频焦点",
+                    "静音应用默认会被拒绝音频焦点。若该应用因此异常，可开启此项（应用仍静音，但可能会暂停其他应用的声音）。",
                     AppSettings.audioFocus(this, pkg)) {
                     AppSettings.setAudioFocus(this, pkg, it)
                     val c = applicationContext
@@ -1723,21 +1982,21 @@ class MainActivity : Activity() {
                 }
             ))
 
-            section("Viewer", listOf(
-                settingsToggle("Open in full screen", "The display fills the screen; a floating bubble opens the controls.", AppSettings.fullscreen(this, pkg)) { AppSettings.setFullscreen(this, pkg, it) },
-                settingsToggle("Touch input", "Off makes the viewer view-only: touches on the display are ignored. The keyboard still works.", AppSettings.touchInput(this, pkg)) { AppSettings.setTouchInput(this, pkg, it) },
-                settingsToggle("Show FPS", "Shows how many frames per second this app is drawing: as a pill at the top of the viewer, or as a small counter you can drag anywhere in full screen. The counter also shows memory and CPU when Show memory and CPU is on.", AppSettings.showFps(this, pkg)) { AppSettings.setShowFps(this, pkg, it) },
-                settingsTri("Suppress keyboard requests", "Keyboard only opens from the keyboard icon.",
+            section("预览界面", listOf(
+                settingsToggle("全屏打开预览", "画面铺满整个屏幕，通过悬浮球展开控制项。", AppSettings.fullscreen(this, pkg)) { AppSettings.setFullscreen(this, pkg, it) },
+                settingsToggle("允许触控输入", "关闭后预览界面变为只读观察模式（忽略点击），键盘仍可使用。", AppSettings.touchInput(this, pkg)) { AppSettings.setTouchInput(this, pkg, it) },
+                settingsToggle("显示实时帧率 (FPS)", "在顶部栏显示帧率标签；全屏模式下显示为可拖动的悬浮计数器（开启内存与 CPU 显示时会一并展示）。", AppSettings.showFps(this, pkg)) { AppSettings.setShowFps(this, pkg, it) },
+                settingsTri("屏蔽自动弹出键盘", "仅在点击预览界面的键盘按钮时才弹出输入法。",
                     AppSettings.appSuppressKeyboard(this, pkg), AppSettings.suppressKeyboard(this)) { AppSettings.setAppSuppressKeyboard(this, pkg, it) },
-                settingsTri("Back gesture controls the app", "Back inside the viewer goes back inside the app.",
+                settingsTri("返回手势控制虚拟屏应用", "在预览界面侧滑返回时将返回键发送给虚拟屏内的应用。",
                     AppSettings.appBackGesture(this, pkg), AppSettings.backGesture(this)) { AppSettings.setAppBackGesture(this, pkg, it) }
-            ), "Take effect the next time you open the viewer.")
+            ), "下次打开预览界面时生效。")
         }
     }
 
     private fun showSettings() {
         Ui.sheet(this, 0.85f) { body, dlg ->
-            body.addView(Ui.text(this, "Settings", 22f, Ui.TEXT, bold = true))
+            body.addView(Ui.text(this, "设置", 22f, Ui.TEXT, bold = true))
             val scroll = ScrollView(this)
             scroll.isVerticalScrollBarEnabled = false
             val col = LinearLayout(this)
@@ -1759,58 +2018,67 @@ class MainActivity : Activity() {
             }
 
             val p = Vd.sizeFor(this, false)
-            section("General", listOf(
-                settingsRow("Display size", "Portrait ${p.first}x${p.second} · ${p.third} DPI") {
+            section("常规", listOf(
+                settingsRow("默认分辨率与 DPI", "竖屏 ${p.first}×${p.second} · ${p.third} DPI") {
                     dlg.dismiss(); showDisplaySettings()
                 },
+                settingsRow("虚拟屏标志 (Flags)", VdFlags.summary(AppSettings.vdFlags(this))) {
+                    dlg.dismiss()
+                    showFlagsEditor(
+                        "虚拟屏标志 (Flags)",
+                        "控制创建虚拟屏时传给系统的 VirtualDisplay 标志位。可切换预设或自由勾选细项以适配脚本与游戏。",
+                        AppSettings.vdFlags(this),
+                        null
+                    ) { AppSettings.setVdFlags(this, it) }
+                },
                 settingsRefresh(AppSettings.refreshRate(this), null) { AppSettings.setRefreshRate(this, it) },
-                settingsRow("Restore sound", "Give sound back to all muted apps") {
+                settingsRow("恢复所有应用声音", "取消全部已静音应用的静音状态") {
                     bg {
                         log(Vd.restoreAllAudio(applicationContext))
                         runOnUiThread { refreshTasks() }
                     }
-                    Ui.toast(this, "Sound restored")
+                    Ui.toast(this, "已恢复所有应用声音")
                 }
             ))
-            section("Auto-stop defaults", listOf(
-                settingsLimit("Stop at low battery", Limit.BATTERY, AppSettings.autoStopBattery(this), null) { AppSettings.setAutoStopBattery(this, it) },
-                settingsLimit("Stop when overheating", Limit.TEMP, AppSettings.autoStopTemp(this), null) { AppSettings.setAutoStopTemp(this, it) },
-                settingsLimit("Stop app after running", Limit.MINUTES, AppSettings.autoStopMinutes(this), null) { AppSettings.setAutoStopMinutes(this, it); refreshTasks() },
-                settingsLimit("Stop app at time", Limit.CLOCK, AppSettings.autoStopAt(this), null) { AppSettings.setAutoStopAt(this, it); Vd.refreshDeadlines(applicationContext); refreshTasks() }
-            ), "Used by apps with no setting of their own. Set one per app from its ⋮ menu. Stopping closes the app and removes its display. Low battery only applies when not charging. Overheating uses the battery temperature and applies even while charging.")
-            section("Behavior", listOf(
-                settingsToggle("Show memory and CPU", "On each running app. Turn off for faster refreshing.", AppSettings.showStats(this)) {
+            section("默认自动停止规则", listOf(
+                settingsLimit("低电量停止", Limit.BATTERY, AppSettings.autoStopBattery(this), null) { AppSettings.setAutoStopBattery(this, it) },
+                settingsLimit("高温停止", Limit.TEMP, AppSettings.autoStopTemp(this), null) { AppSettings.setAutoStopTemp(this, it) },
+                settingsLimit("定时长停止", Limit.MINUTES, AppSettings.autoStopMinutes(this), null) { AppSettings.setAutoStopMinutes(this, it); refreshTasks() },
+                settingsLimit("定点时间停止", Limit.CLOCK, AppSettings.autoStopAt(this), null) { AppSettings.setAutoStopAt(this, it); Vd.refreshDeadlines(applicationContext); refreshTasks() }
+            ), "未单独配置的应用将套用这里的默认规则，也可在单个应用的 ⋮ 菜单里独立设定。触发后将关闭应用并销毁其虚拟屏。低电量规则仅在未充电时生效；高温规则按电池温度判断，充电时同样生效。")
+            section("行为", listOf(
+                settingsToggle("显示内存与 CPU 占用", "在正在运行的应用卡片上实时显示资源占用，关闭可略微加快刷新。", AppSettings.showStats(this)) {
                     AppSettings.setShowStats(this, it)
                     // Shown or removed right away, not after the next refresh.
                     if (it) startStats() else { stopStats(); statsCache = emptyMap() }
                     rerender()
                 },
-                settingsToggle("Show taps", "Shows a small circle where you touch the viewer.", AppSettings.showTaps(this)) {
+                settingsToggle("显示触摸点", "在预览界面触摸的位置显示圆点反馈。", AppSettings.showTaps(this)) {
                     AppSettings.setShowTaps(this, it)
                 },
-                settingsToggle("Confirm before launching", "Ask first when an app is started from Quick launch or a Relaunch button.", AppSettings.confirmLaunch(this)) {
+                settingsToggle("启动前弹窗确认", "点击快捷启动或重新启动按钮前先弹窗确认。", AppSettings.confirmLaunch(this)) {
                     AppSettings.setConfirmLaunch(this, it)
                 },
-                settingsToggle("Confirm before stopping an app", "Ask first when you choose Stop App from an app's menu.", AppSettings.confirmStop(this)) {
+                settingsToggle("停止应用前弹窗确认", "在菜单中点击停止应用时先弹窗确认。", AppSettings.confirmStop(this)) {
                     AppSettings.setConfirmStop(this, it)
                 },
-                settingsToggle("Back gesture controls the app", "On: back in the viewer goes back inside the app. Off: back does nothing.", AppSettings.backGesture(this)) {
+                settingsToggle("返回手势控制应用", "开启：预览界面的返回手势发送给虚拟屏应用；关闭：忽略返回手势。", AppSettings.backGesture(this)) {
                     AppSettings.setBackGesture(this, it)
                 },
-                settingsToggle("Hide apps from Recents", "Apps you launch won't appear in Recents while running here. Applies to the next launch.", AppSettings.hideFromRecents(this)) {
+                settingsToggle("在最近任务中隐藏", "从虚拟屏启动的应用不显示在系统最近任务列表中，下次启动生效。", AppSettings.hideFromRecents(this)) {
                     AppSettings.setHideFromRecents(this, it)
                 },
-                settingsToggle("Suppress keyboard requests", "Keyboard only opens from the keyboard icon in the viewer.", AppSettings.suppressKeyboard(this)) {
+                settingsToggle("屏蔽自动弹出键盘", "仅在点击预览界面的键盘按钮时弹出系统输入法。", AppSettings.suppressKeyboard(this)) {
                     AppSettings.setSuppressKeyboard(this, it)
                 },
-                settingsToggle("Lock rotation in viewer", "The viewer stays in the display's orientation and never rotates when you turn the phone. Applies the next time you open the viewer.", AppSettings.lockRotation(this)) {
+                settingsToggle("预览界面锁定方向", "保持预览方向与虚拟屏一致，翻转手机时不自动旋转，下次打开预览生效。", AppSettings.lockRotation(this)) {
                     AppSettings.setLockRotation(this, it)
                 }
             ))
-            section("Full screen bubble", floatingRows(), "Drag the bubble anywhere in the viewer. Portrait and landscape remember their own spots.")
-            section("Updates", listOf(
-                settingsRow("Check for updates", "You have $versionName") { checkUpdatesNow() },
-                settingsToggle("Check automatically", "Looks for a new release on GitHub at most twice a day.", Updater.autoEnabled(this)) {
+            section("全屏悬浮球", floatingRows(), "可在预览界面任意拖动悬浮球，横屏与竖屏会分别记住各自位置。")
+            section("更新", listOf(
+                settingsRow("检查更新", "当前版本 $versionName") { checkUpdatesNow() },
+                settingsToggle("自动检查更新", "每天最多检查两次 GitHub 新版本。", Updater.autoEnabled(this)) {
                     Updater.setAutoEnabled(this, it)
                 }
             ))
@@ -1818,28 +2086,28 @@ class MainActivity : Activity() {
             val dbgBox = LinearLayout(this)
             dbgBox.orientation = LinearLayout.VERTICAL
             fun showDbgRows(on: Boolean) { dbgBox.visibility = if (on) View.VISIBLE else View.GONE }
-            section("Debug", listOf(
-                settingsToggle("Debug log", "Saves a log file you can share. Off by default.", Debug.enabled(this)) {
+            section("调试", listOf(
+                settingsToggle("调试日志", "将运行与虚拟屏创建日志写入本地文件，默认关闭。", Debug.enabled(this)) {
                     Debug.setEnabled(this, it)
                     showDbgRows(it)
                 }
             ))
             Ui.add(col, dbgBox, top = 8)
             Ui.group(dbgBox, listOf(
-                settingsRow("Share log file", "Send the saved log as text") {
+                settingsRow("分享日志文件", "以文本形式导出已保存的日志") {
                     val t = Debug.text(this)
                     if (t.isEmpty()) {
-                        Ui.toast(this, "Log is empty")
+                        Ui.toast(this, "当前日志为空")
                     } else {
                         val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(Intent.EXTRA_SUBJECT, "PocketScreen debug log")
+                            .putExtra(Intent.EXTRA_SUBJECT, "PocketScreen 调试日志")
                             .putExtra(Intent.EXTRA_TEXT, t.takeLast(200_000))
-                        startActivity(Intent.createChooser(i, "Share log"))
+                        startActivity(Intent.createChooser(i, "分享日志"))
                     }
                 },
-                settingsRow("Clear log file", "Delete everything saved so far") {
+                settingsRow("清空日志文件", "删除已保存的所有调试日志") {
                     Debug.clear(this)
-                    Ui.toast(this, "Log cleared")
+                    Ui.toast(this, "日志已清空")
                 }
             ))
             showDbgRows(Debug.enabled(this))
@@ -1854,26 +2122,27 @@ class MainActivity : Activity() {
         if (d == null) return emptyList()
         val out = ArrayList<String>()
         val (w, h, dpi) = Vd.sizeFor(this, d.landscape, Vd.appCfg(this, pkg))
-        if (d.w != w || d.h != h || (d.dpi > 0 && d.dpi != dpi)) out.add("size")
-        if (d.fps != Vd.refreshFor(this, pkg)) out.add("refresh rate")
-        if (d.landscape != landscape) out.add("orientation")
+        if (d.w != w || d.h != h || (d.dpi > 0 && d.dpi != dpi)) out.add("分辨率")
+        if (d.fps != Vd.refreshFor(this, pkg)) out.add("刷新率")
+        if (d.landscape != landscape) out.add("方向")
+        val wantFlags = Vd.flagsFor(this, pkg)
+        if (wantFlags >= 0 && d.flags >= 0 && d.flags != wantFlags) out.add("虚拟屏标志")
         return out
     }
 
     private fun confirmRelaunch(pkg: String, landscape: Boolean, changes: List<String>) {
         val name = Apps.label(this, pkg)
         Ui.sheet(this) { body, dlg ->
-            body.addView(Ui.text(this, "Relaunch $name?", 22f, Ui.TEXT, bold = true))
-            Ui.add(body, Ui.text(this, "$name is already running, but its ${changes.joinToString(" and ")} " +
-                "changed since it started. Relaunching closes the app and starts it again with the new settings.", 14f, Ui.MUTED), top = 4)
-            Ui.add(body, Ui.button(this, "Relaunch", Ui.Kind.DANGER) {
+            body.addView(Ui.text(this, "重新启动 $name？", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "$name 已在运行，但${changes.joinToString("、")}设置已更改。重新启动将先关闭应用并按新设置重新创建虚拟屏。", 14f, Ui.MUTED), top = 4)
+            Ui.add(body, Ui.button(this, "重新启动", Ui.Kind.DANGER) {
                 dlg.dismiss()
                 bg {
                     Vd.stopAppAndDisplay(applicationContext, pkg)
                     runOnUiThread { launchApp(pkg, landscape) }
                 }
             }, top = 16)
-            Ui.add(body, Ui.button(this, "Keep running", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, Ui.button(this, "保持运行", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
@@ -1888,25 +2157,25 @@ class MainActivity : Activity() {
 
     private fun confirmStopApp(pkg: String) {
         Ui.sheet(this) { body, dlg ->
-            body.addView(Ui.text(this, "Stop ${Apps.label(this, pkg)}?", 22f, Ui.TEXT, bold = true))
-            Ui.add(body, Ui.text(this, "This closes the app. Anything unsaved in it is lost.", 14f, Ui.MUTED), top = 4)
-            Ui.add(body, Ui.button(this, "Stop", Ui.Kind.DANGER) {
+            body.addView(Ui.text(this, "停止 ${Apps.label(this, pkg)}？", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "这将强制关闭该应用，未保存的数据可能会丢失。", 14f, Ui.MUTED), top = 4)
+            Ui.add(body, Ui.button(this, "停止", Ui.Kind.DANGER) {
                 dlg.dismiss()
                 stopAppNow(pkg)
             }, top = 16)
-            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, Ui.button(this, "取消", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 
     private fun confirmStopAll() {
         Ui.sheet(this) { body, dlg ->
-            body.addView(Ui.text(this, "Stop everything?", 22f, Ui.TEXT, bold = true))
-            Ui.add(body, Ui.text(this, "This closes every app on the hidden displays and destroys the displays.", 14f, Ui.MUTED), top = 4)
-            Ui.add(body, Ui.button(this, "Stop all", Ui.Kind.DANGER) {
+            body.addView(Ui.text(this, "停止全部应用？", 22f, Ui.TEXT, bold = true))
+            Ui.add(body, Ui.text(this, "这将关闭虚拟屏中的所有应用并销毁所有虚拟屏。", 14f, Ui.MUTED), top = 4)
+            Ui.add(body, Ui.button(this, "全部停止", Ui.Kind.DANGER) {
                 dlg.dismiss()
                 bg { Vd.stopAll(applicationContext) }
             }, top = 16)
-            Ui.add(body, Ui.button(this, "Cancel", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
+            Ui.add(body, Ui.button(this, "取消", Ui.Kind.TEXT) { dlg.dismiss() }, top = 4)
         }
     }
 }

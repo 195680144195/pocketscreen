@@ -58,11 +58,11 @@ object Freezer {
             val want = pkgs.filter { AppSettings.freezeWhenOff(c, it) }
             if (want.isEmpty()) continue
             if (display == null) {
-                want.forEach { setStatus(c, it, "not paused: its display was not found") }
+                want.forEach { setStatus(c, it, "未暂停：未找到对应的虚拟屏") }
                 continue
             }
             if (want.size != pkgs.size) {
-                want.forEach { setStatus(c, it, "not paused: another app shares its display") }
+                want.forEach { setStatus(c, it, "未暂停：有其他应用共用此虚拟屏") }
                 continue
             }
             val r = Vd.exec("am start --display $display -f $NO_HISTORY_FLAGS -n ${c.packageName}/.ParkActivity")
@@ -74,13 +74,13 @@ object Freezer {
             for (pkg in want) {
                 val st = if (started) activityState(pkg, display) else null
                 when {
-                    !started -> setStatus(c, pkg, "did not pause: the black screen could not start" + (why?.let { " ($it)" } ?: ""))
-                    st == null -> setStatus(c, pkg, "paused, could not confirm")
+                    !started -> setStatus(c, pkg, "未暂停：黑屏遮罩未能启动" + (why?.let { " ($it)" } ?: ""))
+                    st == null -> setStatus(c, pkg, "已尝试暂停（状态无法确认）")
                     st.equals("RESUMED", true) -> {
-                        setStatus(c, pkg, "did not pause: it stayed in the foreground")
+                        setStatus(c, pkg, "未暂停：应用仍停留在前台")
                         ParkActivity.finishAll()
                     }
-                    else -> setStatus(c, pkg, "paused ($st)")
+                    else -> setStatus(c, pkg, "已暂停 ($st)")
                 }
             }
         }

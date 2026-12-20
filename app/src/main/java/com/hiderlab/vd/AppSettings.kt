@@ -6,7 +6,7 @@ import android.content.Context
 object AppSettings {
     private fun p(c: Context) = c.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
-    private val perApp = listOf("audio_focus", "auto_at", "auto_bat", "auto_min", "auto_temp", "back", "fps", "freeze_off", "fs", "hz", "kb", "macro", "touch")
+    private val perApp = listOf("audio_focus", "auto_at", "auto_bat", "auto_min", "auto_temp", "back", "fps", "freeze_off", "fs", "hz", "kb", "macro", "touch", "vd_flags")
 
     /** Drops the settings saved for one app, for when it has been uninstalled. */
     fun forgetApp(c: Context, pkg: String) {
@@ -179,4 +179,22 @@ object AppSettings {
     /** Per app: whether touches on the display reach the app. Off makes the viewer view-only. On by default. */
     fun touchInput(c: Context, pkg: String): Boolean = p(c).getBoolean("touch_$pkg", true)
     fun setTouchInput(c: Context, pkg: String, on: Boolean) { p(c).edit().putBoolean("touch_$pkg", on).apply() }
+
+    /** Global virtual display flags: VdFlags.MODE_AUTO (-1) = auto fallback; >= 0 = explicit bitmask. */
+    fun vdFlags(c: Context): Int = p(c).getInt("vd_flags", VdFlags.MODE_AUTO)
+    fun setVdFlags(c: Context, flags: Int) { p(c).edit().putInt("vd_flags", flags).apply() }
+
+    /** Per-app virtual display flags: VdFlags.FOLLOW_GLOBAL (-2) = follow global; -1 = auto; >= 0 = explicit bitmask. */
+    fun appVdFlags(c: Context, pkg: String): Int = p(c).getInt("vd_flags_$pkg", VdFlags.FOLLOW_GLOBAL)
+    fun setAppVdFlags(c: Context, pkg: String, flags: Int) {
+        val e = p(c).edit()
+        if (flags == VdFlags.FOLLOW_GLOBAL) e.remove("vd_flags_$pkg") else e.putInt("vd_flags_$pkg", flags)
+        e.apply()
+    }
+    fun effectiveVdFlags(c: Context, pkg: String): Int =
+        appVdFlags(c, pkg).let { if (it == VdFlags.FOLLOW_GLOBAL) vdFlags(c) else it }
+
+    /** When custom virtual display flags fail to create a display, fall back to FULL -> MID -> BASE automatically. */
+    fun vdFlagsFallback(c: Context): Boolean = p(c).getBoolean("vd_flags_fallback", true)
+    fun setVdFlagsFallback(c: Context, on: Boolean) { p(c).edit().putBoolean("vd_flags_fallback", on).apply() }
 }

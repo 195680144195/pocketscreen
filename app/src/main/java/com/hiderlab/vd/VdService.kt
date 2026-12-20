@@ -35,6 +35,7 @@ class VdService : IVdService.Stub() {
         val h: Int,
         val dpi: Int,
         val fps: Int,
+        val flags: Int,
         val reader: ImageReader,
         val thread: HandlerThread,
         val dm: Any,
@@ -53,25 +54,6 @@ class VdService : IVdService.Stub() {
     private val STALE_MOVE_MS = 50L
     @Volatile private var lastError = ""
 
-    companion object {
-        private const val PUBLIC = 1 shl 0
-        private const val PRESENTATION = 1 shl 1
-        private const val OWN_CONTENT_ONLY = 1 shl 3
-        private const val SUPPORTS_TOUCH = 1 shl 6
-        private const val ROTATES_WITH_CONTENT = 1 shl 7
-        private const val DESTROY_CONTENT_ON_REMOVAL = 1 shl 8
-        private const val TRUSTED = 1 shl 10
-        private const val OWN_DISPLAY_GROUP = 1 shl 11
-        private const val ALWAYS_UNLOCKED = 1 shl 12
-        private const val OWN_FOCUS = 1 shl 14
-        private const val DEVICE_DISPLAY_GROUP = 1 shl 15
-
-        private const val BASE = PUBLIC or PRESENTATION or OWN_CONTENT_ONLY or SUPPORTS_TOUCH or
-            ROTATES_WITH_CONTENT or DESTROY_CONTENT_ON_REMOVAL
-        private const val MID = BASE or TRUSTED or OWN_DISPLAY_GROUP or ALWAYS_UNLOCKED
-        private const val FULL = MID or OWN_FOCUS or DEVICE_DISPLAY_GROUP
-    }
-
     override fun destroy() {
         displays.values.forEach { cleanup(it) }
         displays.clear()
@@ -79,10 +61,19 @@ class VdService : IVdService.Stub() {
         exitProcess(0)
     }
 
-    override fun createDisplay(w: Int, h: Int, dpi: Int, fps: Int): String {
+    override fun createDisplay(w: Int, h: Int, dpi: Int, fps: Int): String =
+        createDisplayWithFlags(w, h, dpi, fps, VdFlags.MODE_AUTO, true)
+
+    override fun createDisplayWithFlags(w: Int, h: Int, dpi: Int, fps: Int, requestedFlags: Int, fallback: Boolean): String {
         lastError = "" // an old message must not outlive the display it was about
         val errors = StringBuilder()
-        for (flags in intArrayOf(FULL, MID, BASE)) {
+        val candidates = if (requestedFlags >= 0) {
+            if (fallback) intArrayOf(requestedFlags, VdFlags.FULL, VdFlags.MID, VdFlags.BASE).distinct().toIntArray()
+            else intArrayOf(requestedFlags)
+        } else {
+            intArrayOf(VdFlags.FULL, VdFlags.MID, VdFlags.BASE)
+        }
+        for ((idx, flags) in candidates.withIndex()) {
             try {
                 val vd = create(w, h, dpi, fps, flags)
                 displays[vd.id] = vd
@@ -91,9 +82,10 @@ class VdService : IVdService.Stub() {
                 val wake = keepAwake(vd)
                 // Let non-resizable apps open on a secondary display.
                 run("settings put global force_resizable_activities 1")
-                return "OK:${vd.id} (flags=$flags, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, wake=$wake)"
+                val fellBack = requestedFlags >= 0 && idx > 0
+                return "OK:${vd.id} (flags=${VdFlags.hex(flags)}, dec=$flags${if (fellBack) ", fallback=1" else ""}, fps=${if (fps > 0) fps.toString() else "auto"}${if (fps > 0 && !rateApplied) " NOT APPLIED" else ""}, wake=$wake)"
             } catch (t: Throwable) {
-                errors.append("flags=").append(flags).append(": ")
+                errors.append("flags=").append(VdFlags.hex(flags)).append(" (").append(flags).append("): ")
                     .append(Log.getStackTraceString(unwrap(t)).take(900)).append('\n')
             }
         }
@@ -240,7 +232,7 @@ class VdService : IVdService.Stub() {
     }
 
     override fun info(): String =
-        displays.values.sortedBy { it.id }.joinToString(";") { "${it.id},${it.w},${it.h},${it.dpi},${it.fps}" } + "#" + lastError
+        displays.values.sortedBy { it.id }.joinToString(";") { "${it.id},${it.w},${it.h},${it.dpi},${it.fps},${it.flags}" } + "#" + lastError
 
     override fun setSurface(id: Int, s: Surface): String = try {
         swapSurface(id, s); "OK"
@@ -585,7 +577,7 @@ class VdService : IVdService.Stub() {
             if (m.parameterCount != 4) error("Unexpected signature: $m")
             val id = m.invoke(dmI, config, cbProxy, null, "com.android.shell") as Int
             if (id < 0) error("createVirtualDisplay returned $id")
-            return VD(id, w, h, dpi, fps, reader, thread, dmI, cbProxy)
+            return VD(id, w, h, dpi, fps, flags, reader, thread, dmI, cbProxy)
         } catch (e: Throwable) {
             try { reader.close() } catch (_: Throwable) {}
             thread.quitSafely()

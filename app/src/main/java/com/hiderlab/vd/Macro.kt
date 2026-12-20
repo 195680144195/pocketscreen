@@ -55,7 +55,7 @@ object Macro {
     class Pt(var fx: Float, var fy: Float, var kind: Int = TAP, var dur: Long = 0L, var wait: Long = NO_WAIT,
              var ex: Float = fx, var ey: Float = fy, var speed: Int = SWING_SPEED) {
         val swing: Boolean get() = kind == SWIPE && dur == FOREVER
-        fun letter(): String = when (kind) { HOLD -> "H"; LONG -> "L"; SWIPE -> if (swing) "W" else "S"; else -> "T" }
+        fun letter(): String = when (kind) { HOLD -> "按"; LONG -> "长"; SWIPE -> if (swing) "摆" else "滑"; else -> "点" }
         fun copy(): Pt = Pt(fx, fy, kind, dur, wait, ex, ey, speed)
     }
 
@@ -466,7 +466,7 @@ object Macro {
                 val a = o.getJSONArray("list")
                 val list = (0 until a.length()).map { i ->
                     val m = a.getJSONObject(i)
-                    Mac(m.optString("name", "Macro ${i + 1}"), parseCfg(m.getJSONObject("cfg")))
+                    Mac(m.optString("name", "宏 ${i + 1}"), parseCfg(m.getJSONObject("cfg")))
                 }.toMutableList()
                 if (list.isNotEmpty()) return MacSet(list, o.optInt("active", 0).coerceIn(0, list.lastIndex))
             }
@@ -486,6 +486,6 @@ object Macro {
                 }
             }
         } catch (_: Throwable) {}
-        return MacSet(mutableListOf(Mac("Macro 1", c)), 0)
+        return MacSet(mutableListOf(Mac("宏 1", c)), 0)
     }
 }

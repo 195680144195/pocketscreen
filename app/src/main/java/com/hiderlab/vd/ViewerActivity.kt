@@ -141,10 +141,10 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
                     val t0 = if (pk != null) Vd.sessionStart(this@ViewerActivity, pk) else null
                     val status = if (t0 != null) {
                         val m = ((System.currentTimeMillis() - t0) / 60000L).coerceAtLeast(0)
-                        "Running " + (if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m")
+                        "已运行 " + Vd.fmtMinutes(m)
                     } else ""
-                    val detail = (if (landscape) "Landscape" else "Portrait") + " ${dw}×${dh}" +
-                        (if (rot != 0) " (rotated ${rot * 90}°)" else "")
+                    val detail = (if (landscape) "横屏" else "竖屏") + " ${dw}×${dh}" +
+                        (if (rot != 0) "（已旋转 ${rot * 90}°）" else "")
                     // Only touch the view when something changed: re-setting the same text still
                     // triggers a layout pass, which shows up as a hitch once a second.
                     subStatus = status
@@ -232,7 +232,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             return t
         }
         if (err) {
-            add("Input error: ${Vd.inputError}", Ui.BAD, Ui.SURFACE2)
+            add("输入错误：${Vd.inputError}", Ui.BAD, Ui.SURFACE2)
             updatePillsBar()
             return
         }
@@ -244,15 +244,15 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             }
             if (fpsOn()) statFps = add(Vd.fpsText(statLast), Ui.ON_ACCENT_CONT, Ui.ACCENT_CONT)
         }
-        if (muted) add("Sound muted", warnFg, warnBg)
-        if (!touchEnabled) add("Touch input off", warnFg, warnBg)
+        if (muted) add("已静音", warnFg, warnBg)
+        if (!touchEnabled) add("触控已关闭", warnFg, warnBg)
         when (Macro.state(displayId)) {
-            Macro.PLAYING -> add("Macro running", warnFg, warnBg)
-            Macro.PAUSED -> add("Macro paused", warnFg, warnBg)
+            Macro.PLAYING -> add("宏运行中", warnFg, warnBg)
+            Macro.PAUSED -> add("宏已暂停", warnFg, warnBg)
         }
-        add(if (landscape) "Landscape" else "Portrait", Ui.MUTED, Ui.SURFACE2)
+        add(if (landscape) "横屏" else "竖屏", Ui.MUTED, Ui.SURFACE2)
         add("${dw}×${dh}", Ui.MUTED, Ui.SURFACE2)
-        if (rot != 0) add("Rotated ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
+        if (rot != 0) add("旋转 ${rot * 90}°", Ui.MUTED, Ui.SURFACE2)
         updatePillsBar()
     }
 
@@ -264,7 +264,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         fsDecided = savedInstanceState != null
         val d = Vd.display(displayId)
         if (Vd.service == null || d == null) {
-            Ui.toast(this, "That hidden display is gone.", long = true)
+            Ui.toast(this, "该虚拟屏已关闭或不存在。", long = true)
             finish()
             return
         }
@@ -334,13 +334,13 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         fun addBtn(b: IconView) = bar.addView(b, LinearLayout.LayoutParams(boxBtn, boxBtn).apply { leftMargin = gapBtn })
 
-        val back = boxed(IconView.BACK, "Back to main menu") { leave() }
+        val back = boxed(IconView.BACK, "返回主界面") { leave() }
         bar.addView(back, LinearLayout.LayoutParams(boxBtn, boxBtn))
 
         val titles = LinearLayout(this)
         titles.orientation = LinearLayout.VERTICAL
         titles.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 4), 0)
-        titleView = Ui.text(this, "Display #$displayId", 16f, Ui.TEXT, bold = true)
+        titleView = Ui.text(this, "虚拟屏 #$displayId", 16f, Ui.TEXT, bold = true)
         titleView.isSingleLine = true
         titleView.ellipsize = TextUtils.TruncateAt.END
         subRow = FitRow(this)
@@ -350,15 +350,15 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         titlesCol = titles
 
         uiLocked = AppSettings.uiLocked(this)
-        fsIcon = boxed(IconView.FULLSCREEN, "Full screen") { fsDecided = true; setFullscreen(true) }
+        fsIcon = boxed(IconView.FULLSCREEN, "全屏") { fsDecided = true; setFullscreen(true) }
         addBtn(fsIcon)
 
-        kbIcon = boxed(IconView.KEYBOARD, "Toggle keyboard") { toggleKeyboard() }
+        kbIcon = boxed(IconView.KEYBOARD, "开关键盘") { toggleKeyboard() }
         addBtn(kbIcon)
 
-        addBtn(boxed(IconView.MACRO, "Macro") { openMacro() })
+        addBtn(boxed(IconView.MACRO, "宏脚本") { openMacro() })
 
-        moreIcon = boxed(IconView.MORE, "More") { showBarMenu() }
+        moreIcon = boxed(IconView.MORE, "更多") { showBarMenu() }
         addBtn(moreIcon)
         root.addView(bar, LinearLayout.LayoutParams(-1, Ui.dp(this, 56)))
         barRef = bar
@@ -804,7 +804,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun toggleLock() {
         uiLocked = !uiLocked
         AppSettings.setUiLocked(this, uiLocked)
-        Ui.toast(this, if (uiLocked) "Bubble locked in place" else "Bubble unlocked")
+        Ui.toast(this, if (uiLocked) "悬浮球位置已锁定" else "悬浮球位置已解锁")
     }
 
     private fun showTouch(on: Boolean) {
@@ -816,7 +816,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun toggleTouch() {
         val pk = pkgOnDisplay
         if (pk == null) {
-            Ui.toast(this, "App not detected on this display yet")
+            Ui.toast(this, "尚未检测到此虚拟屏上的应用")
             return
         }
         val want = !touchEnabled
@@ -827,11 +827,11 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     /** The "more" menu: mute, touch input and lock as plain text rows whose wording follows the current state. */
     private fun showBarMenu() {
         val items = ArrayList<Ui.MenuItem>()
-        items.add(Ui.MenuItem(if (muted) "Unmute audio" else "Mute audio") { toggleMute() })
-        items.add(Ui.MenuItem(if (touchEnabled) "Turn off touch input" else "Turn on touch input") { toggleTouch() })
-        items.add(Ui.MenuItem(if (uiLocked) "Unlock bubble" else "Lock bubble") { toggleLock() })
-        items.add(Ui.MenuItem(if (showTaps) "Hide taps" else "Show taps") { toggleTaps() })
-        items.add(Ui.MenuItem(if (fpsOn()) "Hide FPS" else "Show FPS") { toggleFps() })
+        items.add(Ui.MenuItem(if (muted) "取消静音" else "静音") { toggleMute() })
+        items.add(Ui.MenuItem(if (touchEnabled) "关闭触控输入" else "开启触控输入") { toggleTouch() })
+        items.add(Ui.MenuItem(if (uiLocked) "解锁悬浮球" else "锁定悬浮球") { toggleLock() })
+        items.add(Ui.MenuItem(if (showTaps) "隐藏触摸点" else "显示触摸点") { toggleTaps() })
+        items.add(Ui.MenuItem(if (fpsOn()) "隐藏帧率 (FPS)" else "显示帧率 (FPS)") { toggleFps() })
         Ui.menu(this, moreIcon, items)
     }
 
@@ -908,7 +908,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun toggleFps() {
         val pk = pkgOnDisplay
         if (pk == null) {
-            Ui.toast(this, "App not detected on this display yet")
+            Ui.toast(this, "尚未检测到此虚拟屏上的应用")
             return
         }
         val want = !AppSettings.showFps(this, pk)
@@ -935,14 +935,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     /** Opens or closes the macro panel (the macro button in the top bar and in the bubbles). */
     private fun openMacro() {
         val mu = macroUi
-        if (mu == null) { Ui.toast(this, "App not detected on this display yet"); return }
+        if (mu == null) { Ui.toast(this, "尚未检测到此虚拟屏上的应用"); return }
         mu.toggle()
     }
 
     private fun toggleMute() {
         val pk = pkgOnDisplay
         if (pk == null) {
-            Ui.toast(this, "App not detected on this display yet")
+            Ui.toast(this, "尚未检测到此虚拟屏上的应用")
             return
         }
         val want = !muted
@@ -985,7 +985,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             val c = getSharedPreferences("hints", MODE_PRIVATE)
             if (!c.getBoolean("fs_hint", false)) {
                 c.edit().putBoolean("fs_hint", true).apply()
-                Ui.toast(this, "Tap the bubble for the controls.", long = true)
+                Ui.toast(this, "点击悬浮球即可展开控制菜单。", long = true)
             }
         }
     }
@@ -1036,7 +1036,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         if (open && !fullscreen) return
         menuOpen = open
         bubble.setKind(if (open) IconView.CLOSE else IconView.BUBBLE)
-        bubble.contentDescription = if (open) "Close the bubbles" else "Full screen controls"
+        bubble.contentDescription = if (open) "收起悬浮菜单" else "全屏控制"
         val a = AppSettings.exitOpacity(this) / 100f
         if (open) {
             refreshMenu()
@@ -1060,7 +1060,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
     private fun closeMenuNow() {
         menuOpen = false
         ui.removeCallbacks(collapseRun)
-        if (::bubble.isInitialized) { bubble.setKind(IconView.BUBBLE); bubble.contentDescription = "Full screen controls" }
+        if (::bubble.isInitialized) { bubble.setKind(IconView.BUBBLE); bubble.contentDescription = "全屏控制" }
         for (v in menuItems) { v.animate().cancel(); v.visibility = View.GONE }
     }
 
@@ -1075,22 +1075,22 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         }
         val fps = fpsOn()
         style(mFps, fps)
-        mFps.contentDescription = if (fps) "Hide stats" else "Show stats"
+        mFps.contentDescription = if (fps) "隐藏性能数据" else "显示性能数据"
         mMute.setKind(if (muted) IconView.MUTED else IconView.VOLUME)
         style(mMute, !muted) // sound on is the active state
-        mMute.contentDescription = if (muted) "Unmute audio" else "Mute audio"
+        mMute.contentDescription = if (muted) "取消静音" else "静音"
         style(mTouch, touchEnabled)
-        mTouch.contentDescription = if (touchEnabled) "Turn off touch input" else "Turn on touch input"
+        mTouch.contentDescription = if (touchEnabled) "关闭触控输入" else "开启触控输入"
         style(mKb, kbVisible)
-        mKb.contentDescription = if (kbVisible) "Hide keyboard" else "Show keyboard"
+        mKb.contentDescription = if (kbVisible) "隐藏键盘" else "显示键盘"
         style(mTaps, showTaps)
-        mTaps.contentDescription = if (showTaps) "Hide taps" else "Show taps"
+        mTaps.contentDescription = if (showTaps) "隐藏触摸点" else "显示触摸点"
         mLock.setKind(if (uiLocked) IconView.LOCK else IconView.UNLOCK)
         style(mLock, uiLocked)
-        mLock.contentDescription = if (uiLocked) "Unlock bubble" else "Lock bubble"
+        mLock.contentDescription = if (uiLocked) "解锁悬浮球" else "锁定悬浮球"
         val macroOpen = macroUi?.isOpen() == true
         style(mMacro, macroOpen)
-        mMacro.contentDescription = if (macroOpen) "Close the macro panel" else "Macro"
+        mMacro.contentDescription = if (macroOpen) "关闭宏面板" else "宏脚本"
     }
 
     /**
@@ -1159,7 +1159,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
         bubble.tint = Color.WHITE
         bubble.alpha = AppSettings.exitOpacity(this) / 100f
         bubble.background = look()
-        bubble.contentDescription = "Full screen controls"
+        bubble.contentDescription = "全屏控制"
         bubble.visibility = View.GONE
         var dx = 0f; var dy = 0f; var sx = 0f; var sy = 0f; var moved = false
         val slop = Ui.dp(this, 8)
@@ -1221,14 +1221,14 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             menuItems.add(v)
             return v
         }
-        item(IconView.EXIT_FULLSCREEN, "Exit full screen") { setFullscreen(false) }
-        mFps = item(IconView.FPS, "Show stats") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "Stats shown" else "Stats hidden") }
-        mMute = item(IconView.VOLUME, "Mute audio") { val was = muted; toggleMute(); if (muted != was) Ui.toast(this, if (muted) "Audio muted" else "Audio unmuted") }
-        mTouch = item(IconView.TOUCH, "Touch input") { val was = touchEnabled; toggleTouch(); if (touchEnabled != was) Ui.toast(this, if (touchEnabled) "Touch input on" else "Touch input off") }
-        mKb = item(IconView.KEYBOARD, "Show keyboard") { toggleKeyboard() }
-        mMacro = item(IconView.MACRO, "Macro") { val was = macroUi?.isOpen() == true; openMacro(); val now = macroUi?.isOpen() == true; if (now != was) Ui.toast(this, if (now) "Macro shown" else "Macro hidden") }
-        mTaps = item(IconView.TAPS, "Show taps") { toggleTaps(); Ui.toast(this, if (showTaps) "Taps shown" else "Taps hidden") }
-        mLock = item(IconView.LOCK, "Lock bubble") { toggleLock() }
+        item(IconView.EXIT_FULLSCREEN, "退出全屏") { setFullscreen(false) }
+        mFps = item(IconView.FPS, "显示性能数据") { val was = fpsOn(); toggleFps(); if (fpsOn() != was) Ui.toast(this, if (fpsOn()) "已显示性能数据" else "已隐藏性能数据") }
+        mMute = item(IconView.VOLUME, "静音") { val was = muted; toggleMute(); if (muted != was) Ui.toast(this, if (muted) "已静音" else "已取消静音") }
+        mTouch = item(IconView.TOUCH, "触控输入") { val was = touchEnabled; toggleTouch(); if (touchEnabled != was) Ui.toast(this, if (touchEnabled) "触控输入已开启" else "触控输入已关闭") }
+        mKb = item(IconView.KEYBOARD, "显示键盘") { toggleKeyboard() }
+        mMacro = item(IconView.MACRO, "宏脚本") { val was = macroUi?.isOpen() == true; openMacro(); val now = macroUi?.isOpen() == true; if (now != was) Ui.toast(this, if (now) "已打开宏面板" else "已关闭宏面板") }
+        mTaps = item(IconView.TAPS, "显示触摸点") { toggleTaps(); Ui.toast(this, if (showTaps) "已显示触摸点" else "已隐藏触摸点") }
+        mLock = item(IconView.LOCK, "锁定悬浮球") { toggleLock() }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (fullscreen) placeBubble() }
     }
 
@@ -1281,7 +1281,7 @@ class ViewerActivity : Activity(), SurfaceHolder.Callback, InputSink {
             val r = Vd.service?.setSurface(displayId, target)
             if (r != null && r != "OK") {
                 Vd.log("setSurface: $r")
-                Ui.toast(this, "Viewer failed, see log on main screen", long = true)
+                Ui.toast(this, "预览画面连接失败，请开启调试日志查看详情", long = true)
             }
         } catch (t: Throwable) { Vd.log("setSurface: $t") }
     }

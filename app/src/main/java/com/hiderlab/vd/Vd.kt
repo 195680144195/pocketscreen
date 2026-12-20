@@ -17,9 +17,9 @@ object Vd {
      */
     private val requestedLandscape = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
 
-    data class Disp(val id: Int, val w: Int, val h: Int, val dpi: Int = 0, val fps: Int = 0) {
+    data class Disp(val id: Int, val w: Int, val h: Int, val dpi: Int = 0, val fps: Int = 0, val flags: Int = -1) {
         val landscape: Boolean get() = if (w != h) w > h else requestedLandscape[id] == true
-        val label: String get() = "#$id ${if (landscape) "landscape" else "portrait"} ${w}x$h"
+        val label: String get() = "#$id ${if (landscape) "横屏" else "竖屏"} ${w}x$h"
     }
 
     private const val LAUNCH_FLAGS = 0x10000000 // FLAG_ACTIVITY_NEW_TASK only, so the task can appear in Recents
@@ -27,6 +27,8 @@ object Vd {
     @Volatile var service: IVdService? = null
     @Volatile var displays: List<Disp> = emptyList()
     @Volatile var inputError = ""
+    @Volatile var lastCreateError = ""
+    @Volatile var lastCreateNote = ""
     @Volatile private var binding = false
     @Volatile private var bindStarted = 0L
 
@@ -122,7 +124,8 @@ object Vd {
                     val id = p[0].toIntOrNull(); val w = p[1].toIntOrNull(); val h = p[2].toIntOrNull()
                     val dpi = p.getOrNull(3)?.toIntOrNull() ?: 0
                     val fps = p.getOrNull(4)?.toIntOrNull() ?: 0
-                    if (id != null && w != null && h != null) Disp(id, w, h, dpi, fps) else null
+                    val flags = p.getOrNull(5)?.toIntOrNull() ?: -1
+                    if (id != null && w != null && h != null) Disp(id, w, h, dpi, fps, flags) else null
                 } else null
             }
             inputError = parts.getOrElse(1) { "" }
@@ -213,7 +216,7 @@ object Vd {
     /** Gives sound back to every muted app and clears the saved choice, so the mute icons show it too. */
     fun restoreAllAudio(ctx: Context): String =
         mutedApps(ctx).toList().joinToString("\n") { "$it: " + setMuted(ctx, it, false).lines().lastOrNull().orEmpty() }
-            .ifEmpty { "No muted apps." }
+            .ifEmpty { "没有已静音的应用。" }
 
     /** Re-applies the saved sound state; used shortly after launch, once the app's process exists. */
     fun syncAudio(ctx: Context, pkg: String): String = if (isMuted(ctx, pkg)) applyAudio(pkg, true, AppSettings.audioFocus(ctx, pkg)) else ""
@@ -281,7 +284,7 @@ object Vd {
 
     data class Stat(val memMb: Int?, val cpu: Double?, val fps: Int? = null)
 
-    fun memText(s: Stat?) = s?.memMb?.let { "$it MB RAM" } ?: "– MB RAM"
+    fun memText(s: Stat?) = s?.memMb?.let { "$it MB 内存" } ?: "– MB 内存"
     fun cpuText(s: Stat?) = s?.cpu?.let { "${if (it < 10) String.format("%.1f", it) else it.toInt().toString()}% CPU" } ?: "–% CPU"
 
     fun fpsText(s: Stat?) = s?.fps?.let { "$it FPS" } ?: "– FPS"
@@ -475,19 +478,19 @@ object Vd {
 
     fun removePreset(ctx: Context, pkg: String) { writePresets(ctx, presets(ctx).filter { it.first != pkg }) }
 
-    /** Why launching [pkg] on a hidden display is risky (worded to follow "This is "), or null for an ordinary app. */
+    /** Why launching [pkg] on a hidden display is risky, or null for an ordinary app. */
     fun sensitiveReason(ctx: Context, pkg: String): String? {
-        if (pkg == ctx.packageName) return "PocketScreen itself"
+        if (pkg == ctx.packageName) return "PocketScreen 自身"
         if (pkg.startsWith("io.github.alreadynoob.pocketscreen") || pkg.startsWith("com.hiderlab.vd") ||
-            Apps.label(ctx, pkg).startsWith("PocketScreen", ignoreCase = true)) return "another copy or build of PocketScreen"
+            Apps.label(ctx, pkg).startsWith("PocketScreen", ignoreCase = true)) return "另一个 PocketScreen 副本或版本"
         when (pkg) {
-            "com.android.systemui" -> return "part of Android's system interface (the status bar and navigation)"
-            "com.android.settings" -> return "the phone's Settings app"
-            "android" -> return "part of Android itself"
+            "com.android.systemui" -> return "Android 系统界面组件（状态栏与导航栏）"
+            "com.android.settings" -> return "手机系统设置应用"
+            "android" -> return "Android 系统核心组件"
         }
         try {
             val home = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME)
-            if (ctx.packageManager.queryIntentActivities(home, 0).any { it.activityInfo.packageName == pkg }) return "a home screen (launcher)"
+            if (ctx.packageManager.queryIntentActivities(home, 0).any { it.activityInfo.packageName == pkg }) return "手机桌面（启动器）"
         } catch (_: Throwable) {}
         return null
     }
@@ -606,20 +609,20 @@ object Vd {
         return android.text.format.DateFormat.getTimeFormat(ctx).format(c.time)
     }
 
-    /** Battery, temperature and clock limits that apply to [pkg], as "35% battery · 45°C · 7:00 AM". Null if none. */
+    /** Battery, temperature and clock limits that apply to [pkg]. Null if none. */
     fun limitsText(ctx: Context, pkg: String): String? {
         val parts = ArrayList<String>()
-        AppSettings.effectiveBattery(ctx, pkg).takeIf { it > 0 }?.let { parts.add("$it% battery") }
+        AppSettings.effectiveBattery(ctx, pkg).takeIf { it > 0 }?.let { parts.add("电量 $it%") }
         AppSettings.effectiveTemp(ctx, pkg).takeIf { it > 0 }?.let { parts.add("$it°C") }
         deadline(ctx, pkg)?.let { parts.add(deadlineText(ctx, it)) }
-        return if (parts.isEmpty()) null else "Stops at " + parts.joinToString(" · ")
+        return if (parts.isEmpty()) null else "自动停止：" + parts.joinToString(" · ")
     }
 
-    /** "7:00 AM", or "tomorrow 7:00 AM" when it isn't today. */
+    /** "7:00", or "明天 7:00" when it isn't today. */
     fun deadlineText(ctx: Context, at: Long): String {
         val clock = android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(at))
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-        return if (day.format(java.util.Date(at)) == day.format(java.util.Date())) clock else "tomorrow $clock"
+        return if (day.format(java.util.Date(at)) == day.format(java.util.Date())) clock else "明天 $clock"
     }
 
     /** When [pkg]'s current session started (ms since epoch), or null if unknown. */
@@ -631,14 +634,15 @@ object Vd {
         return if (t <= 0L) null else ((System.currentTimeMillis() - t) / 60000L).coerceAtLeast(0)
     }
 
-    /** Minutes as "5m" / "2h 10m". */
+    /** Minutes as "5分" / "2时10分". */
     fun fmtMinutes(mins: Long): String = when {
-        mins < 1 -> "<1m"
-        mins < 60 -> "${mins}m"
-        else -> "${mins / 60}h ${mins % 60}m"
+        mins < 1 -> "<1分钟"
+        mins < 60 -> "${mins}分钟"
+        mins % 60 == 0L -> "${mins / 60}小时"
+        else -> "${mins / 60}小时${mins % 60}分"
     }
 
-    /** How long [pkg] has been running here, as "5m" / "2h 10m", or null if unknown. */
+    /** How long [pkg] has been running here, or null if unknown. */
     fun sessionText(ctx: Context, pkg: String): String? {
         val t = sessionPrefs(ctx).getLong(pkg, 0L)
         if (t <= 0L) return null
@@ -646,7 +650,7 @@ object Vd {
     }
 
     /**
-     * Time left before auto-stop, as "18m left" / "1h 5m left", or null when no time limit applies
+     * Time left before auto-stop, or null when no time limit applies
      * to [pkg] (neither its own nor the default) or the start time is unknown.
      */
     fun remainingText(ctx: Context, pkg: String): String? {
@@ -655,9 +659,9 @@ object Vd {
         val t = sessionPrefs(ctx).getLong(pkg, 0L)
         if (t <= 0L) return null
         val leftMs = limit * 60000L - (System.currentTimeMillis() - t)
-        if (leftMs <= 0L) return "stopping soon"
+        if (leftMs <= 0L) return "即将停止"
         val mins = (leftMs + 59999L) / 60000L
-        return "${fmtMinutes(mins)} left"
+        return "剩余 ${fmtMinutes(mins)}"
     }
 
     // ---- display size settings ----
@@ -746,20 +750,32 @@ object Vd {
     /** The rate [pkg] gets on its next display, already adjusted for the screen. */
     fun refreshFor(ctx: Context, pkg: String): Int = snapRate(ctx, AppSettings.effectiveRefreshRate(ctx, pkg))
 
+    /** The virtual display flags [pkg] gets on its next display (-1 = auto fallback). */
+    fun flagsFor(ctx: Context, pkg: String): Int = AppSettings.effectiveVdFlags(ctx, pkg)
+
     /** Creates a display and returns its id, or -1 on failure. */
-    fun createDisplay(ctx: Context, landscape: Boolean, cfg: SizeCfg? = null, fps: Int = 0): Int {
-        val s = service ?: run { log("Not connected"); return -1 }
+    fun createDisplay(ctx: Context, landscape: Boolean, cfg: SizeCfg? = null, fps: Int = 0, flags: Int = VdFlags.MODE_AUTO): Int {
+        val s = service ?: run { lastCreateError = "Shizuku 服务未连接"; log("Not connected"); return -1 }
+        lastCreateError = ""
+        lastCreateNote = ""
         val (w, h, dpi) = sizeFor(ctx, landscape, cfg)
-        val r = try { s.createDisplay(w, h, dpi, fps) } catch (t: Throwable) { "ERR: $t" }
-        log("createDisplay: $r")
+        val fallback = AppSettings.vdFlagsFallback(ctx)
+        val r = try { s.createDisplayWithFlags(w, h, dpi, fps, flags, fallback) } catch (t: Throwable) { "ERR: $t" }
+        log("createDisplay (want=${VdFlags.describe(flags)}, fallback=$fallback): $r")
         var id = -1
         if (r.startsWith("OK:")) {
             id = r.removePrefix("OK:").substringBefore(' ').toIntOrNull() ?: -1
             if (id >= 0) requestedLandscape[id] = landscape
+            if ("fallback=1" in r) {
+                val actual = Regex("flags=(0x[0-9A-Fa-f]+)").find(r)?.groupValues?.get(1) ?: ""
+                lastCreateNote = "自定义标志 ${VdFlags.hex(flags)} 创建失败，已自动降级为 $actual"
+            }
             refreshInfo()
             if (fps > 0) log("display #$id refresh as Android reports it:\n" +
                 exec("dumpsys display | grep -i hiderlab | cut -c1-400"))
             // The notification service starts once the app is up (see startHost), so its first count is right.
+        } else {
+            lastCreateError = r.removePrefix("ERR:").trim()
         }
         changed()
         return id
@@ -785,11 +801,15 @@ object Vd {
      * second app on the same display would freeze the first. An empty display of the right
      * size is reused; otherwise a new one is created. Returns its id, or -1.
      */
-    fun freeDisplay(ctx: Context, landscape: Boolean, cfg: SizeCfg? = null, fps: Int = 0): Int {
-        // Only reuse a display that already has exactly the size and refresh rate a new one would get now.
+    fun freeDisplay(ctx: Context, landscape: Boolean, cfg: SizeCfg? = null, fps: Int = 0, flags: Int = VdFlags.MODE_AUTO): Int {
+        // Only reuse a display that already has exactly the size, refresh rate, and flags a new one would get now.
         val (w, h, dpi) = sizeFor(ctx, landscape, cfg)
-        return displays.firstOrNull { it.w == w && it.h == h && it.landscape == landscape && (it.dpi == 0 || it.dpi == dpi) && it.fps == fps && tasks(it.id).isEmpty() }?.id
-            ?: createDisplay(ctx, landscape, cfg, fps)
+        return displays.firstOrNull {
+            it.w == w && it.h == h && it.landscape == landscape &&
+                (it.dpi == 0 || it.dpi == dpi) && it.fps == fps &&
+                (flags == VdFlags.MODE_AUTO || it.flags == flags) &&
+                tasks(it.id).isEmpty()
+        }?.id ?: createDisplay(ctx, landscape, cfg, fps, flags)
     }
 
     fun launch(ctx: Context, pkg: String, display: Int): String {
@@ -907,8 +927,18 @@ object Vd {
             clearSession(ctx, pkg)
             restoreAudio(ctx, pkg)
             if (reason != null && reason in EXPECTED_EXITS) continue
-            val c = Crash(pkg, now, reason?.lowercase()?.replace('_', ' ')?.replaceFirstChar { it.uppercase() } ?: "Reason unknown",
-                orientPrefs(ctx).getBoolean(pkg, false))
+            val prettyReason = when (reason) {
+                "CRASH" -> "应用崩溃"
+                "CRASH_NATIVE" -> "底层崩溃 (Native)"
+                "ANR" -> "应用无响应 (ANR)"
+                "LOW_MEMORY" -> "内存不足被回收"
+                "EXCESSIVE_RESOURCE_USAGE" -> "资源占用过高被终止"
+                "SIGNALED" -> "进程被系统终止"
+                "OTHER" -> "其他原因"
+                null -> "未知原因"
+                else -> reason.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+            }
+            val c = Crash(pkg, now, prettyReason, orientPrefs(ctx).getBoolean(pkg, false))
             crashPrefs(ctx).edit().putString(pkg, "${c.whenMs}|${if (c.landscape) 1 else 0}|${c.reason}").apply()
             log("Unexpected exit: $pkg (${c.reason})")
             found.add(c)

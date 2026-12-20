@@ -58,7 +58,7 @@ class MacroUi(
     private val dim get() = Ui.MUTED
 
     private var set: Macro.MacSet? = null
-    private var cur = Macro.Mac("Macro 1", Macro.Cfg())
+    private var cur = Macro.Mac("宏 1", Macro.Cfg())
     private val cfg: Macro.Cfg get() = cur.cfg
     private var loaded: String? = null
     private val markers = ArrayList<TextView>()
@@ -270,25 +270,25 @@ class MacroUi(
             layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
             setOnClickListener { macrosCard() }
         }
-        bEdit = ib(GlyphView.EDIT, "Edit pointers") { toggleEdit() }
-        bPlay = ib(GlyphView.PLAY, "Play / Pause") { togglePlay() }
-        bStop = ib(GlyphView.STOP, "Stop") { stopPlay() }
-        bHide = ib(GlyphView.EYE, "Hide pointers") {
+        bEdit = ib(GlyphView.EDIT, "编辑指针") { toggleEdit() }
+        bPlay = ib(GlyphView.PLAY, "运行 / 暂停") { togglePlay() }
+        bStop = ib(GlyphView.STOP, "停止") { stopPlay() }
+        bHide = ib(GlyphView.EYE, "隐藏指针") {
             hidePtrs = !hidePtrs
             if (hidePtrs && editMode) { editMode = false; selected = -1; restyle() }
             applyHide()
             refresh()
         }
-        val bClose = ib(GlyphView.CLOSE, "Close") { unsavedPrompt { setOpen(false) } }
+        val bClose = ib(GlyphView.CLOSE, "关闭") { unsavedPrompt { setOpen(false) } }
         bClose.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
-        bAdd = ib(GlyphView.ADD, "Add a pointer") { addPoint() }
-        bDel = ib(GlyphView.TRASH, "Delete the selected pointer") { deleteSelected() }
-        bSettings = ib(GlyphView.GEAR, "Macro settings") { settingsCard() }
-        bReset = ib(GlyphView.TARGET, "Put pointers back on their shadows") { resetMoved() }
-        val rv1 = ib(GlyphView.UNDO, "Revert to the saved macro") { revertPrompt() }
-        val rv2 = ib(GlyphView.UNDO, "Revert to the saved macro") { revertPrompt() }
-        val sv1 = ib(GlyphView.CHECK, "Save") { save() }
-        val sv2 = ib(GlyphView.CHECK, "Save") { save() }
+        bAdd = ib(GlyphView.ADD, "添加指针") { addPoint() }
+        bDel = ib(GlyphView.TRASH, "删除选中指针") { deleteSelected() }
+        bSettings = ib(GlyphView.GEAR, "宏设置") { settingsCard() }
+        bReset = ib(GlyphView.TARGET, "将指针归位到虚影位置") { resetMoved() }
+        val rv1 = ib(GlyphView.UNDO, "撤销更改并恢复已保存的宏") { revertPrompt() }
+        val rv2 = ib(GlyphView.UNDO, "撤销更改并恢复已保存的宏") { revertPrompt() }
+        val sv1 = ib(GlyphView.CHECK, "保存") { save() }
+        val sv2 = ib(GlyphView.CHECK, "保存") { save() }
         reverts = listOf(rv1, rv2)
         saves = listOf(sv1, sv2)
 
@@ -350,7 +350,7 @@ class MacroUi(
     private fun ensureLoaded(): Boolean {
         val p = pkg()
         if (p == null || displayId() < 0) {
-            toast("App not detected on this display yet")
+            toast("尚未检测到此虚拟屏上的应用")
             return false
         }
         if (p != loaded) {
@@ -441,7 +441,7 @@ class MacroUi(
         s.list[s.active] = cur.copy()
         Macro.saveSet(act, p, s)
         if (!quiet) {
-            toast("Saved")
+            toast("已保存")
             refresh()
         }
     }
@@ -456,7 +456,7 @@ class MacroUi(
 
     private fun revertPrompt() {
         if (!dirty()) return
-        confirm("Revert changes?", "\"${cur.name}\" goes back to how it was last saved.", "Revert", "Keep editing") { revert() }
+        confirm("撤销更改？", "“${cur.name}”将恢复为上次保存的状态。", "撤销", "继续编辑") { revert() }
     }
 
     /** Runs [then] straight away, or first asks what to do with unsaved changes. */
@@ -464,8 +464,8 @@ class MacroUi(
         if (autoOn()) { save(quiet = true); then(); return }
         if (!dirty()) { then(); return }
         confirm(
-            "Unsaved changes", "\"${cur.name}\" has changes that aren't saved.", "Save", "Keep editing",
-            "Discard" to { revert(); then() },
+            "有未保存的更改", "“${cur.name}”包含尚未保存的修改。", "保存", "继续编辑",
+            "放弃" to { revert(); then() },
         ) { save(); then() }
     }
 
@@ -787,7 +787,7 @@ class MacroUi(
     private fun addPoint() {
         if (!ensureLoaded() || locked()) return
         val n = cfg.pts.size
-        if (n >= 30) { toast("30 pointers is the most"); return }
+        if (n >= 30) { toast("最多添加 30 个指针"); return }
         val off = (n % 5) * 0.04f
         cfg.pts = cfg.pts.toMutableList().also { it.add(Macro.Pt(0.5f + off, 0.5f + off)) }
         selected = n
@@ -810,7 +810,7 @@ class MacroUi(
 
     private fun duplicateAt(i: Int) {
         if (locked() || i !in cfg.pts.indices) return
-        if (cfg.pts.size >= 30) { toast("30 pointers is the most"); return }
+        if (cfg.pts.size >= 30) { toast("最多添加 30 个指针"); return }
         val p = cfg.pts[i]
         val c = Macro.Pt((p.fx + 0.05f).coerceAtMost(1f), (p.fy + 0.05f).coerceAtMost(1f), p.kind, p.dur, p.wait,
             (p.ex + 0.05f).coerceAtMost(1f), (p.ey + 0.05f).coerceAtMost(1f), p.speed)
@@ -949,14 +949,14 @@ class MacroUi(
     }
 
     private fun pretty(ms: Long): String {
-        if (ms < 1000) return "$ms ms"
-        if (ms < 60_000) return if (ms % 1000 == 0L) "${ms / 1000} s" else "${ms / 1000.0} s"
+        if (ms < 1000) return "$ms 毫秒"
+        if (ms < 60_000) return if (ms % 1000 == 0L) "${ms / 1000} 秒" else "${ms / 1000.0} 秒"
         val totalS = ms / 1000
-        if (totalS < 3600) return "${totalS / 60} min" + (if (totalS % 60 > 0) " ${totalS % 60} s" else "")
+        if (totalS < 3600) return "${totalS / 60} 分" + (if (totalS % 60 > 0) " ${totalS % 60} 秒" else "")
         val totalM = totalS / 60
-        if (totalM < 1440) return "${totalM / 60} h" + (if (totalM % 60 > 0) " ${totalM % 60} min" else "")
+        if (totalM < 1440) return "${totalM / 60} 小时" + (if (totalM % 60 > 0) " ${totalM % 60} 分" else "")
         val totalH = totalM / 60
-        return "${totalH / 24} d" + (if (totalH % 24 > 0) " ${totalH % 24} h" else "")
+        return "${totalH / 24} 天" + (if (totalH % 24 > 0) " ${totalH % 24} 小时" else "")
     }
 
     private fun msStep(v: Long): Long = when {
@@ -1077,29 +1077,29 @@ class MacroUi(
             (d.kind == Macro.SWIPE && (d.ex != orig.ex || d.ey != orig.ey || d.speed != orig.speed))
         fun closeNow() { dlg?.dismiss() }
         fun guard(after: () -> Unit) {
-            if (differs()) confirm("Discard changes?", "You changed this pointer but didn't save.", "Discard", "Keep editing") { closeNow(); after() }
+            if (differs()) confirm("放弃更改？", "你修改了这个指针但尚未保存。", "放弃", "继续编辑") { closeNow(); after() }
             else { closeNow(); after() }
         }
         lateinit var render: () -> Unit
         render = {
             root.removeAllViews()
             val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            head.addView(tv("Pointer ${i + 1}", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
+            head.addView(tv("指针 ${i + 1}", 19f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
             fun small(g: Int, desc: String, on: Boolean, f: () -> Unit) {
                 val b = IconButton(act, g, 38, 19, desc)
                 b.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { leftMargin = dp(6) }
                 if (on) b.setOnClickListener { f() } else b.alpha = 0.3f
                 head.addView(b)
             }
-            small(GlyphView.LEFT, "Move earlier", i > 0) { guard { movePoint(i, i - 1) } }
-            small(GlyphView.RIGHT, "Move later", i < lastIdx) { guard { movePoint(i, i + 1) } }
-            small(GlyphView.COPY, "Duplicate", true) { guard { duplicateAt(i) } }
-            small(GlyphView.TRASH, "Delete", true) { guard { deleteAt(i) } }
+            small(GlyphView.LEFT, "前移顺序", i > 0) { guard { movePoint(i, i - 1) } }
+            small(GlyphView.RIGHT, "后移顺序", i < lastIdx) { guard { movePoint(i, i + 1) } }
+            small(GlyphView.COPY, "复制", true) { guard { duplicateAt(i) } }
+            small(GlyphView.TRASH, "删除", true) { guard { deleteAt(i) } }
             root.addView(head)
 
             val left = ArrayList<View>()
             val right = ArrayList<View>()
-            left.add(section("Type", segmented(listOf("Tap", "Hold", "Long", "Swipe"), d.kind) { n ->
+            left.add(section("操作类型", segmented(listOf("点击", "按住", "长按", "滑动"), d.kind) { n ->
                 val old = d.kind
                 d.kind = n
                 if (n == Macro.HOLD && old == Macro.TAP) d.dur = 0L
@@ -1115,19 +1115,19 @@ class MacroUi(
                 render()
             }))
             if (d.kind == Macro.SWIPE) {
-                left.add(section("Swipe", segmented(listOf("Timed", "Forever"), if (d.swing) 1 else 0) { n ->
+                left.add(section("滑动模式", segmented(listOf("单次定时", "持续往返"), if (d.swing) 1 else 0) { n ->
                     if (n == 1) d.dur = Macro.FOREVER else if (d.dur <= 0) d.dur = Macro.SWIPE_MS
                     render()
                 }))
                 left.add(tv(
-                    if (d.swing) "Stays down and swings back and forth between the pointer and the arrow's end at a steady speed until you Pause or Stop, even between rounds. The next pointer carries on at once."
-                    else "Presses at the pointer, drags to the arrow's end and lets go. The next pointer waits for it to finish.",
+                    if (d.swing) "按下后在起点与箭头终点之间匀速来回滑动，直到手动暂停或停止（跨轮次不松手），同时立即继续执行下一个指针。"
+                    else "在起点按下，拖到箭头终点后松手；下一个指针会等待本次滑动完成后再执行。",
                     11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
-                if (d.swing && i == lastIdx) left.add(tv("As the last pointer, it swings until you Pause or Stop.", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
+                if (d.swing && i == lastIdx) left.add(tv("作为最后一个指针时，将持续来回滑动直到手动暂停或停止。", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
             }
             if (d.kind == Macro.HOLD) {
                 val mode = if (d.dur > 0) 0 else if (d.dur == 0L) 1 else 2
-                left.add(section("Hold", segmented(listOf("Timed", "Until the end", "Forever"), mode) { n ->
+                left.add(section("按住方式", segmented(listOf("定时", "至本轮结束", "持续按住"), mode) { n ->
                     when (n) {
                         0 -> if (d.dur <= 0) d.dur = 1000L
                         1 -> d.dur = 0L
@@ -1135,30 +1135,30 @@ class MacroUi(
                     }
                     render()
                 }))
-                if (d.dur == Macro.FOREVER) left.add(tv("Stays down until you Pause or Stop, even between rounds.", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
-                if (d.dur == 0L && i == lastIdx) left.add(tv("As the last pointer, it holds until you Pause or Stop.", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
+                if (d.dur == Macro.FOREVER) left.add(tv("持续按住不松手，直到手动暂停或停止（跨轮次保持按下）。", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
+                if (d.dur == 0L && i == lastIdx) left.add(tv("作为最后一个指针时，将持续按住直到手动暂停或停止。", 11.5f, dim).apply { setPadding(0, 0, 0, dp(10)) })
             }
             if (d.kind == Macro.LONG || (d.kind == Macro.SWIPE && !d.swing) || (d.kind == Macro.HOLD && d.dur > 0)) {
-                val label = when (d.kind) { Macro.LONG -> "Press for"; Macro.SWIPE -> "Swipe for"; else -> "Hold for" }
+                val label = when (d.kind) { Macro.LONG -> "长按时长"; Macro.SWIPE -> "滑动耗时"; else -> "按住时长" }
                 val top = if (d.kind == Macro.SWIPE) 60_000L else Macro.MAX_MS
                 right.add(section(label, stepper({ d.dur }, { d.dur = it.coerceAtLeast(1L).coerceAtMost(top) }, 1L, top, "ms", { v -> msStep(v) }, { v -> pretty(v) })))
             }
-            if (d.swing) right.add(section("Swing speed", stepper(
+            if (d.swing) right.add(section("往返速度", stepper(
                 { d.speed.toLong() }, { d.speed = it.toInt() }, 50L, Macro.SWING_MAX_SPEED.toLong(), "px/s",
-                { v -> if (v < 1000L) 50L else if (v < 5000L) 100L else 500L }, { v -> "$v pixels per second" })))
+                { v -> if (v < 1000L) 50L else if (v < 5000L) 100L else 500L }, { v -> "每秒 $v 像素" })))
             val isDefault = d.wait < 0
             right.add(section(
-                "Wait after",
+                "执行后等待",
                 stepper(
                     { if (d.wait < 0) cfg.interval else d.wait }, { d.wait = it }, 0L, Macro.MAX_MS, "ms",
-                    { v -> msStep(v) }, { v -> if (isDefault) "Default wait" else pretty(v) }, enabled = !isDefault,
+                    { v -> msStep(v) }, { v -> if (isDefault) "使用默认间隔" else pretty(v) }, enabled = !isDefault,
                 ),
-                smallPill("Default", isDefault) { d.wait = if (d.wait < 0) cfg.interval else Macro.NO_WAIT; render() },
+                smallPill("默认", isDefault) { d.wait = if (d.wait < 0) cfg.interval else Macro.NO_WAIT; render() },
             ))
             root.addView(twoCol(left, right), lp(14))
             root.addView(footer(
-                textButton("Cancel", false) { guard {} },
-                textButton("Save", true) {
+                textButton("取消", false) { guard {} },
+                textButton("保存", true) {
                     if (d.kind == Macro.TAP) d.dur = 0L
                     else if (!(d.kind == Macro.HOLD && d.dur <= 0) && !d.swing) d.dur = d.dur.coerceAtLeast(50L)
                     orig.kind = d.kind; orig.dur = d.dur; orig.wait = d.wait; orig.ex = d.ex; orig.ey = d.ey; orig.speed = d.speed
@@ -1176,13 +1176,13 @@ class MacroUi(
     // ---- macro settings ----
 
     private fun settingsCard() {
-        if (locked()) { toast("Stop the macro first"); return }
+        if (locked()) { toast("请先停止宏运行"); return }
         val root = card()
         var dlg: Dialog? = null
         lateinit var render: () -> Unit
         render = {
             root.removeAllViews()
-            root.addView(tv("Macro settings", 19f, ink, true))
+            root.addView(tv("宏设置", 19f, ink, true))
             root.addView(tv(cur.name, 12f, dim))
             val autoRow = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1191,8 +1191,8 @@ class MacroUi(
                 background = Ui.shape(soft, Ui.dpf(act, 16f))
             }
             val autoText = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            autoText.addView(tv("Save automatically", 14f, ink, true))
-            autoText.addView(tv("Every change is saved as you make it.", 11.5f, dim))
+            autoText.addView(tv("自动保存", 14f, ink, true))
+            autoText.addView(tv("每次修改后立即自动保存。", 11.5f, dim))
             autoRow.addView(autoText, LinearLayout.LayoutParams(0, -2, 1f))
             val autoSwitch = SwitchView(act)
             autoSwitch.set(autoOn(), false)
@@ -1207,28 +1207,28 @@ class MacroUi(
             val left = ArrayList<View>()
             val right = ArrayList<View>()
             val mode = when (cfg.loops) { 1 -> 0; 0 -> 1; else -> 2 }
-            left.add(section("Repeat", segmented(listOf("Once", "Forever", "Times"), mode) { n ->
+            left.add(section("循环模式", segmented(listOf("单次", "无限循环", "指定次数"), mode) { n ->
                 cfg.loops = when (n) { 0 -> 1; 1 -> 0; else -> if (cfg.loops >= 2) cfg.loops else 3 }
                 render()
             }))
             if (cfg.loops >= 2) {
-                left.add(section("Number of rounds", stepper({ cfg.loops.toLong() }, { cfg.loops = it.toInt().coerceAtLeast(2) }, 2L, 99_999L, "times", { 1L }, { "" })))
+                left.add(section("循环轮数", stepper({ cfg.loops.toLong() }, { cfg.loops = it.toInt().coerceAtLeast(2) }, 2L, 99_999L, "次", { 1L }, { "" })))
             }
-            left.add(section("Stop after", stepper(
-                { cfg.minutes.toLong() }, { cfg.minutes = it.toInt() }, 0L, 10_080L, "min",
+            left.add(section("定时停止", stepper(
+                { cfg.minutes.toLong() }, { cfg.minutes = it.toInt() }, 0L, 10_080L, "分",
                 { v -> if (v < 10) 1L else if (v < 60) 5L else 15L },
-                { v -> if (v == 0L) "No time limit" else pretty(v * 60_000L) },
+                { v -> if (v == 0L) "不限制时长" else pretty(v * 60_000L) },
             )))
-            right.add(section("Default wait", stepper(
+            right.add(section("默认间隔", stepper(
                 { cfg.interval }, { cfg.interval = it.coerceAtLeast(20L) }, 20L, Macro.MAX_MS, "ms",
                 { v -> msStep(v) }, { v -> pretty(v) },
             )))
-            right.add(section("Start countdown", stepper(
-                { cfg.countdown.toLong() }, { cfg.countdown = it.toInt() }, 0L, 600L, "s",
-                { 1L }, { v -> if (v == 0L) "Starts right away" else "$v s" },
+            right.add(section("启动倒计时", stepper(
+                { cfg.countdown.toLong() }, { cfg.countdown = it.toInt() }, 0L, 600L, "秒",
+                { 1L }, { v -> if (v == 0L) "立即开始" else "$v 秒" },
             )))
             root.addView(twoCol(left, right), lp(14))
-            root.addView(footer(textButton("Done", true) { dlg?.dismiss() }), lp(4))
+            root.addView(footer(textButton("完成", true) { dlg?.dismiss() }), lp(4))
         }
         render()
         dlg = showDialog(root, wide = landscape())
@@ -1241,15 +1241,15 @@ class MacroUi(
         val root = card()
         var dlg: Dialog? = null
         fun guarded(action: () -> Unit) {
-            if (locked()) { toast("Stop the macro first"); return }
+            if (locked()) { toast("请先停止宏运行"); return }
             dlg?.dismiss()
             unsavedPrompt(action)
         }
         lateinit var render: () -> Unit
         render = {
             root.removeAllViews()
-            root.addView(tv("Macros", 19f, ink, true))
-            root.addView(tv("Each app keeps its own macros.", 12f, dim))
+            root.addView(tv("宏列表", 19f, ink, true))
+            root.addView(tv("每个应用独立保存自己的宏脚本。", 12f, dim))
             val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
             for ((i, m) in s.list.withIndex()) {
                 val r = LinearLayout(act).apply {
@@ -1262,7 +1262,7 @@ class MacroUi(
                 val names = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
                 names.addView(tv(m.name, 15f, if (i == s.active) onAccentC else ink, true).apply { setSingleLine(true); ellipsize = TextUtils.TruncateAt.END })
                 val n = m.cfg.pts.size
-                names.addView(tv("$n pointer" + (if (n == 1) "" else "s"), 11.5f, dim))
+                names.addView(tv("$n 个指针", 11.5f, dim))
                 r.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
                 fun act2(g: Int, desc: String, on: Boolean, f: () -> Unit) {
                     val b = IconButton(act, g, 36, 18, desc)
@@ -1270,18 +1270,18 @@ class MacroUi(
                     if (on) b.setOnClickListener { f() } else b.alpha = 0.3f
                     r.addView(b)
                 }
-                act2(GlyphView.EDIT, "Rename", true) { renameCard(m) { render() } }
-                act2(GlyphView.COPY, "Duplicate", true) { guarded { duplicateMacro(i) } }
-                act2(GlyphView.TRASH, "Delete", s.list.size > 1) {
-                    guarded { confirm("Delete macro?", "\"${m.name}\" will be deleted.", "Delete", "Cancel") { deleteMacro(i) } }
+                act2(GlyphView.EDIT, "重命名", true) { renameCard(m) { render() } }
+                act2(GlyphView.COPY, "复制", true) { guarded { duplicateMacro(i) } }
+                act2(GlyphView.TRASH, "删除", s.list.size > 1) {
+                    guarded { confirm("删除宏？", "确定删除“${m.name}”吗？", "删除", "取消") { deleteMacro(i) } }
                 }
                 list.addView(r, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }
             val sc = ScrollView(act).apply { isVerticalScrollBarEnabled = false; addView(list) }
             root.addView(sc, LinearLayout.LayoutParams(-1, minOf(dp(60) * s.list.size + dp(6), dp(60) * 4)).apply { topMargin = dp(8) })
             root.addView(footer(
-                textButton("New macro", false) { guarded { newMacro() } },
-                textButton("Done", true) { dlg?.dismiss() },
+                textButton("新建宏", false) { guarded { newMacro() } },
+                textButton("完成", true) { dlg?.dismiss() },
             ), lp(14))
         }
         render()
@@ -1311,15 +1311,15 @@ class MacroUi(
     private fun newMacro() {
         val s = set ?: return
         var n = s.list.size + 1
-        while (s.list.any { it.name == "Macro $n" }) n++
-        s.list.add(Macro.Mac("Macro $n", Macro.Cfg()))
+        while (s.list.any { it.name == "宏 $n" }) n++
+        s.list.add(Macro.Mac("宏 $n", Macro.Cfg()))
         activate(s.list.lastIndex)
     }
 
     private fun duplicateMacro(i: Int) {
         val s = set ?: return
         val c = s.list[i].copy()
-        c.name = uniqueName(c.name + " copy")
+        c.name = uniqueName(c.name + " 副本")
         s.list.add(i + 1, c)
         activate(i + 1)
     }
@@ -1339,7 +1339,7 @@ class MacroUi(
 
     private fun renameCard(m: Macro.Mac, done: () -> Unit) {
         val root = card()
-        root.addView(tv("Rename macro", 18f, ink, true))
+        root.addView(tv("重命名宏", 18f, ink, true))
         val field = EditText(act).apply {
             setText(m.name)
             setTextColor(ink)
@@ -1354,8 +1354,8 @@ class MacroUi(
         root.addView(field, lp(12))
         var d: Dialog? = null
         root.addView(footer(
-            textButton("Cancel", false) { d?.dismiss() },
-            textButton("Save", true) {
+            textButton("取消", false) { d?.dismiss() },
+            textButton("保存", true) {
                 val name = field.text.toString().trim()
                 val s = set
                 val p = loaded
@@ -1387,7 +1387,7 @@ class MacroUi(
             Macro.PLAYING -> Macro.pause(id)
             Macro.PAUSED -> Macro.resume(id)
             else -> {
-                if (cfg.pts.isEmpty()) { toast("Add a pointer first"); return }
+                if (cfg.pts.isEmpty()) { toast("请先添加至少一个指针"); return }
                 editMode = false
                 selected = -1
                 if (cfg.countdown > 0) {
@@ -1447,13 +1447,13 @@ class MacroUi(
         bReset.alpha = if (anyMoved()) 1f else 0.4f
         hint.setTextColor(if (dirty) amber else dim)
         val hintText = when {
-            counting -> "Starting in $countLeft. Tap ■ to cancel."
-            dirty -> "Unsaved changes. Tap ✓ to save."
-            editMode && st == Macro.PAUSED -> "Moved pointers apply on the next fresh start. Shadows show where it presses."
-            editMode -> "Drag pointers. Hold one to change it."
-            st == Macro.PLAYING -> "Running. Pause to move pointers."
-            st == Macro.PAUSED -> "Paused. Edit to move pointers."
-            else -> "Tap the pencil to move or change pointers."
+            counting -> "将于 $countLeft 秒后开始，点击 ■ 取消。"
+            dirty -> "有未保存的更改，点击 ✓ 保存。"
+            editMode && st == Macro.PAUSED -> "移动后的指针将在下次重新运行时生效，虚影为当前运行位置。"
+            editMode -> "拖动指针调整位置，长按指针可修改属性。"
+            st == Macro.PLAYING -> "运行中，暂停后可调整指针。"
+            st == Macro.PAUSED -> "已暂停，点击编辑图标可调整指针。"
+            else -> "点击铅笔图标进入编辑，移动或修改指针。"
         }
         if (hint.text.toString() != hintText) hint.text = hintText
         updateGhosts()

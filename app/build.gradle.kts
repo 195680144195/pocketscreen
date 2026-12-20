@@ -5,7 +5,7 @@ plugins {
 
 // CI sets GITHUB_RUN_NUMBER, so every build gets a higher versionCode and installs over the last one.
 // versionName is the release version CI works out (APP_VERSION); local builds use appVersion.
-val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 10000
 
 android {
     namespace = "com.hiderlab.vd"

@@ -11,7 +11,7 @@ import java.net.URL
  * It only reads the public releases API; nothing is installed from here.
  */
 object Updater {
-    private const val API = "https://api.github.com/repos/AlreadyNoob/pocketscreen/releases/latest"
+    private const val API = "https://api.github.com/repos/195680144195/pocketscreen/releases/latest"
     private const val AUTO_INTERVAL_MS = 12L * 60 * 60 * 1000
 
     data class Release(val version: String, val page: String, val notes: String)
@@ -36,12 +36,12 @@ object Updater {
             setRequestProperty("User-Agent", "PocketScreen")
         }
         try {
-            if (con.responseCode != 200) Result.Failed("GitHub answered ${con.responseCode}")
+            if (con.responseCode != 200) Result.Failed("GitHub 返回状态码 ${con.responseCode}")
             else {
                 val j = JSONObject(con.inputStream.bufferedReader().readText())
                 val tag = j.getString("tag_name").removePrefix("v")
                 val theirs = parse(tag)
-                if (theirs == null) Result.Failed("Unrecognised version $tag")
+                if (theirs == null) Result.Failed("无法识别版本号 $tag")
                 else if (compare(theirs, parse(currentVersion(c)) ?: listOf(0, 0, 0)) > 0)
                     Result.Newer(Release(tag, j.optString("html_url"), j.optString("body")))
                 else Result.UpToDate

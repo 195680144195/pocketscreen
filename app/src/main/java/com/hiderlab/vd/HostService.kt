@@ -36,15 +36,15 @@ class HostService : Service() {
         fun notifyCrash(ctx: android.content.Context, c: Vd.Crash) {
             try {
                 val nm = ctx.getSystemService(NotificationManager::class.java)
-                nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "App alerts", NotificationManager.IMPORTANCE_DEFAULT))
+                nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "应用异常提醒", NotificationManager.IMPORTANCE_DEFAULT))
                 val open = PendingIntent.getActivity(
                     ctx, 2, Intent(ctx, MainActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
                 val n = Notification.Builder(ctx, ALERT_CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_notify_error)
-                    .setContentTitle("${Apps.label(ctx, c.pkg)} closed unexpectedly")
-                    .setContentText("Tap to open PocketScreen and relaunch it.")
+                    .setContentTitle("${Apps.label(ctx, c.pkg)} 意外退出")
+                    .setContentText("点击打开 PocketScreen 重新启动。")
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build()
@@ -291,9 +291,9 @@ class HostService : Service() {
         Vd.displays.toList().flatMap { d -> Vd.tasks(d.id).map { it.second } }.distinct().filter { it != packageName }
 
     private fun statusText(apps: List<String>): String = when (apps.size) {
-        0 -> "No apps running"
-        1 -> "1 app running in the background"
-        else -> "${apps.size} apps running in the background"
+        0 -> "当前没有运行中的应用"
+        1 -> "1 个应用正在虚拟屏后台运行"
+        else -> "${apps.size} 个应用正在虚拟屏后台运行"
     }
 
     /** Reads the live display list and updates the notification. Runs when the app changes a display. */
@@ -335,7 +335,7 @@ class HostService : Service() {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
         // Nothing to stop, so no button for it.
-        if (apps.isNotEmpty()) b.addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_delete), "Stop all", stop).build())
+        if (apps.isNotEmpty()) b.addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_delete), "全部停止", stop).build())
         return b.build()
     }
 
@@ -417,19 +417,19 @@ class HostService : Service() {
             var detail = ""
             val reason = when {
                 tempLimit > 0 && tempC != null && tempC >= tempLimit -> {
-                    kind = "Temperature"; detail = "Phone reached $tempC°C (limit $tempLimit°C)"
+                    kind = "高温保护"; detail = "电池温度达到 $tempC°C（上限 $tempLimit°C）"
                     "phone overheating, $tempC°C >= $tempLimit°C"
                 }
                 batLimit > 0 && !charging && pct <= batLimit -> {
-                    kind = "Battery"; detail = "Battery fell to $pct% (limit $batLimit%)"
+                    kind = "低电量保护"; detail = "电量降至 $pct%（下限 $batLimit%）"
                     "battery $pct% <= $batLimit%"
                 }
                 maxMin > 0 && ran != null && ran >= maxMin -> {
-                    kind = "Timer"; detail = "Time limit of ${Vd.fmtMinutes(maxMin.toLong())} reached"
+                    kind = "运行时长限制"; detail = "已达到 ${Vd.fmtMinutes(maxMin.toLong())} 时长上限"
                     "ran ${ran}m >= ${maxMin}m"
                 }
                 clockAt != null && System.currentTimeMillis() >= clockAt -> {
-                    kind = "Time of day"; detail = "Set for ${Vd.clockText(ctx, AppSettings.effectiveAt(ctx, pkg) - 1)}"
+                    kind = "定时停止"; detail = "已到达设定时间 ${Vd.clockText(ctx, AppSettings.effectiveAt(ctx, pkg) - 1)}"
                     "clock limit reached"
                 }
                 else -> null
@@ -453,7 +453,7 @@ class HostService : Service() {
             return START_NOT_STICKY
         }
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Hidden display", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "后台虚拟屏", NotificationManager.IMPORTANCE_LOW))
 
         // No binder calls on the main thread: show a placeholder now, the background refresh fills in the count.
         lastSig = ""

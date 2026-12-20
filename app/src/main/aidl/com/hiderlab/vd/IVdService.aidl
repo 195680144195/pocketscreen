@@ -34,4 +34,7 @@ interface IVdService {
     String turnLayer(in SurfaceControl sc, int dw, int dh, int rot) = 17;
     // takes tasks out of the Recents screen. ids = task ids, comma separated. Answer: "OK <how many>" or "ERR:..."
     String removeTasks(String ids) = 18;
+    // flags: -1 = auto fallback (FULL -> MID -> BASE); >= 0 = custom bitmask.
+    // fallback: if true and custom flags fail, fall back to FULL -> MID -> BASE.
+    String createDisplayWithFlags(int w, int h, int dpi, int fps, int flags, boolean fallback) = 19;
 }
